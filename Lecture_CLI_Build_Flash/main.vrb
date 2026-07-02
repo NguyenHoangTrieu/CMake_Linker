@@ -1,0 +1,21 @@
+\frametitle{Tích hợp: Build $\rightarrow $ Flash $\rightarrow $ Reset trong một lệnh}
+\footnotesize
+  \begin{lstlisting}
+REM ... clean, cmake -B build -G Ninja, cmake --build build (nhu Phan 4) ...
+
+REM [4] Nap firmware xuong board va reset
+STM32_Programmer_CLI -c port=SWD ^
+    -w build/project.bin 0x08000000 -v -rst
+  \end{lstlisting}
+  \begin{center}
+  \begin{tikzpicture}
+    \node[box, text width=2.0cm] (b1) {Dọn dẹp};
+    \node[box, right=0.25cm of b1, text width=2.0cm] (b2) {Cấu hình\\CMake};
+    \node[box, right=0.25cm of b2, text width=2.0cm] (b3) {Build\\Ninja};
+    \node[boxhi, right=0.25cm of b3, text width=2.3cm] (b4) {Flash +\\Reset};
+    \draw[arr] (b1) -- (b2); \draw[arr] (b2) -- (b3); \draw[arr] (b3) -- (b4);
+  \end{tikzpicture}
+  \end{center}
+  \begin{beamercolorbox}[wd=\textwidth, rounded=true, sep=6pt]{block body alerted}
+    \footnotesize Một file \texttt{.bat}/\texttt{.sh} = \textbf{một lệnh} từ sửa code đến board chạy chương trình mới -- viên gạch đầu tiên của pipeline CI/CD trong phát triển nhúng.
+  \end{beamercolorbox}

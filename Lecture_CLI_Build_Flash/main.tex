@@ -1,0 +1,1721 @@
+% ============================================================
+%  Buổi 03 – Build & Flash Firmware qua CLI (STM32 Blue Pill)
+%  ML IoT Lab – HCMUT
+%  Compile: xelatex main.tex (chạy 2 lần)
+% ============================================================
+
+\documentclass[aspectratio=169, 10pt]{beamer}
+\usepackage{fontspec}
+% ---- Typography: clean sans-serif thân + monospace rõ cho code ----
+% Uu tien font Windows (Segoe UI/Consolas); tren Linux khong co san
+% hai font nay nen tu dong chuyen sang Inter/Cascadia Mono (cai bang
+% `sudo apt install fonts-inter fonts-cascadia-code`) de file build
+% duoc tren ca hai he dieu hanh ma khong can sua tay.
+\IfFontExistsTF{Segoe UI}{\setmainfont{Segoe UI}}{\setmainfont{Inter}}
+\IfFontExistsTF{Segoe UI}{\setsansfont{Segoe UI}}{\setsansfont{Inter}}
+\IfFontExistsTF{Consolas}{\setmonofont{Consolas}[Scale=0.90]}{\setmonofont{DejaVu Sans Mono}[Scale=0.80]}
+\usepackage{beamerthemeMLIOT}   % custom theme (in same folder)
+
+% ---- Additional packages ----
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{multicol}
+\usepackage{caption}
+\usepackage{hyperref}
+\usepackage[loadonly]{enumitem}
+\usepackage{array}
+\usepackage{pifont}
+\usepackage{ragged2e}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, fit, backgrounds}
+
+% ---- Hyperlink colours ----
+\hypersetup{
+  colorlinks = true,
+  urlcolor   = MLIOTaccent,
+  linkcolor  = MLIOTblue,
+  citecolor  = MLIOTblue
+}
+
+% ---- Code listing style (Consolas + khung gold + nền xanh nhạt) ----
+\lstdefinestyle{mliot}{
+  basicstyle       = \ttfamily\scriptsize\color{MLIOTink},
+  backgroundcolor  = \color{MLIOTbglight},
+  keywordstyle     = \color{MLIOTnavy}\bfseries,
+  commentstyle     = \color{MLIOTcoral}\itshape,
+  stringstyle      = \color{MLIOTnavy},
+  numberstyle      = \tiny\color{MLIOTnavy!50},
+  frame            = leftline,
+  framerule        = 2.2pt,
+  rulecolor        = \color{MLIOTgold},
+  xleftmargin      = 10pt,
+  framexleftmargin = 10pt,
+  framextopmargin  = 3pt,
+  framexbottommargin = 3pt,
+  breaklines       = true,
+  showstringspaces = false,
+  columns          = fullflexible,
+  keepspaces       = true,
+  aboveskip        = 6pt,
+  belowskip        = 3pt,
+}
+\lstset{style=mliot}
+
+% ---- Reusable TikZ styles ----
+\tikzset{
+  box/.style={draw=MLIOTnavy, line width=1.1pt, fill=MLIOTbglight, rounded corners=3pt,
+              minimum height=1.15cm, text width=2.5cm, align=center, font=\footnotesize\bfseries},
+  boxwide/.style={draw=MLIOTnavy, line width=1.1pt, fill=MLIOTbglight, rounded corners=3pt,
+              minimum height=1.0cm, text width=3.5cm, align=center, font=\footnotesize\bfseries},
+  boxhi/.style={draw=MLIOTcoral, line width=1.4pt, fill=MLIOTlight, rounded corners=3pt,
+              minimum height=1.15cm, text width=2.5cm, align=center, font=\footnotesize\bfseries},
+  lbl/.style={font=\scriptsize\bfseries, MLIOTnavy},
+  arr/.style={-{Latex[length=2.6mm, width=1.9mm]}, line width=1.1pt, MLIOTnavy},
+}
+
+% ============================================================
+%  METADATA
+% ============================================================
+\title{Build \& Flash Firmware qua Command Line\\
+\large Rời IDE -- Làm chủ Toolchain Nhúng}
+
+\author{%
+  \textbf{\textcolor{MLIOTaccent}{Buổi 03}}\textcolor{MLIOTnavy}{:~}%
+  \textbf{\textcolor{MLIOTnavy}{CMake, Ninja \& STM32\_Programmer\_CLI}}%
+}
+
+\setAffiliations{%
+  Board thực hành: \textbf{STM32 Blue Pill (STM32F103C8T6)} -- mạch nạp ST-Link/V2%
+}
+
+\institute{%
+  Khóa học Lập trình Nhúng -- Machine Learning \& IoT Lab, HCMUT%
+}
+
+\date{}
+
+% ============================================================
+\begin{document}
+% ============================================================
+
+% ------------------------------------------------------------
+\begin{frame}[plain]
+  \titlepage
+\end{frame}
+
+% ------------------------------------------------------------
+%  OUTLINE
+% ------------------------------------------------------------
+\begin{frame}{Nội dung buổi học}
+  \begin{columns}[T]
+    \begin{column}{0.58\textwidth}
+      \setbeamerfont{enumerate item}{size=\large}
+      \begin{enumerate}
+        \setlength{\itemsep}{0.55em}
+        \item {\normalsize Định hướng \& kiểm tra môi trường}
+        \item {\normalsize Luồng biên dịch: từ \texttt{.c} tới \texttt{.bin}}
+        \item {\normalsize Bộ nhớ MCU \& Linker script}
+        \item {\normalsize CMake -- mô tả dự án một lần}
+        \item {\normalsize Ninja \& tự động hóa bằng script}
+        \item {\normalsize Nạp firmware qua SWD \& CLI}
+        \item {\normalsize Tổng kết \& hướng tới CI/CD}
+      \end{enumerate}
+    \end{column}
+    \begin{column}{0.40\textwidth}
+      \begin{block}{Cần chuẩn bị (tại nhà, trước buổi học)}
+        \footnotesize
+        \textbf{\textcolor{MLIOTnavy}{Phần cứng:}} Board STM32 Blue Pill + mạch nạp ST-Link/V2\\[0.3em]
+        \textbf{\textcolor{MLIOTnavy}{Dự án thực hành:}}\\
+        \texttt{i2c\_demo\_baremetal}\\[0.3em]
+        \textbf{\textcolor{MLIOTnavy}{Công cụ cần cài:}}\\
+        arm-none-eabi-gcc, CMake, Ninja, STM32CubeProgrammer\\[0.3em]
+        {\scriptsize Hướng dẫn cài đặt chi tiết từng bước cho Windows \& Linux -- ở các slide kế tiếp.}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+%  0.1 WHY LEAVE IDE
+% ------------------------------------------------------------
+\begin{frame}{Vì sao rời khỏi IDE đóng gói sẵn?}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \begin{block}{Giới hạn của IDE ``bấm nút''}
+        \begin{itemize}
+          \item Bấm \textit{Build}, \textit{Flash} nhưng \textbf{không thấy} lệnh nào thật sự chạy bên dưới.
+          \item Mỗi IDE (Keil, IAR, STM32CubeIDE) cấu hình theo cách riêng, khó tái lập trên máy khác.
+          \item Không chạy được trên máy chủ \textbf{không màn hình} (build server, CI/CD).
+          \item Khi lỗi, thông báo bị IDE ``gói lại'', khó lần ra nguyên nhân gốc.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{Mục tiêu buổi học}}
+        \begin{itemize}
+          \item Hiểu \textbf{bản chất} chuỗi biên dịch $\rightarrow$ nạp firmware.
+          \item Làm chủ \textbf{dòng lệnh}: \texttt{arm-none-eabi-gcc}, CMake, Ninja, \texttt{STM32\_Programmer\_CLI}.
+          \item Gói toàn bộ vào \textbf{một script} tái sử dụng $\rightarrow$ nền tảng cho CI/CD.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{0.5em}
+  \begin{center}
+    \begin{beamercolorbox}[wd=0.92\textwidth, rounded=true, sep=6pt, center]{block body alerted}
+      \footnotesize IDE không sai -- nó nhanh và tiện. Nhưng nó \textit{giấu} toolchain đi. Khi bạn tự gõ được từng lệnh, bạn có thể tái lập chính xác quy trình đó ở bất cứ đâu: máy đồng nghiệp, container Docker, hay một build server tự động.
+    \end{beamercolorbox}
+  \end{center}
+\end{frame}
+
+% ------------------------------------------------------------
+%  0.2 BIG PICTURE
+% ------------------------------------------------------------
+\begin{frame}{Bức tranh toàn cảnh: 3 câu hỏi của buổi học}
+  \begin{center}
+  \begin{tikzpicture}[node distance=0.6cm]
+    \node[boxwide, minimum height=1.8cm, text width=3.2cm, fill=MLIOTlight] (a)
+      {\textbf{Code $\rightarrow$ Firmware}\\[3pt]\scriptsize Trình biên dịch \& linker biến \texttt{.c} thành \texttt{.bin} như thế nào?};
+    \node[boxwide, right=of a, minimum height=1.8cm, text width=3.2cm, fill=MLIOTlight] (b)
+      {\textbf{Tổ chức \& lặp lại}\\[3pt]\scriptsize CMake, Ninja, script giúp build ổn định, nhanh, tự động ra sao?};
+    \node[boxhi, right=of b, minimum height=1.8cm, text width=3.2cm] (c)
+      {\textbf{Firmware $\rightarrow$ Chip}\\[3pt]\scriptsize SWD \& \texttt{STM32\_Programmer\_CLI} ghi \texttt{.bin} vào flash MCU thế nào?};
+    \draw[arr] (a) -- (b);
+    \draw[arr] (b) -- (c);
+  \end{tikzpicture}
+  \end{center}
+  \vspace{0.6em}
+  \begin{itemize}
+    \footnotesize
+    \item Ba khối này ghép lại thành \textbf{một dòng chảy duy nhất}: sửa code $\rightarrow$ board chạy chương trình mới.
+    \item Mọi ví dụ trong buổi học lấy trực tiếp từ dự án thật \texttt{i2c\_demo\_baremetal} (đọc cảm biến AHT20 qua I2C, log qua UART).
+  \end{itemize}
+\end{frame}
+
+% ============================================================
+%  MINI-DIVIDER: INSTALLATION GUIDE
+% ============================================================
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[MLIOTnavy] (current page.north west) rectangle (current page.south east);
+    \node[text=MLIOTwhite, font=\Huge\bfseries] at (current page.center)
+      {\begin{tabular}{c} HƯỚNG DẪN CÀI ĐẶT \\[0.3em] \Large Làm ở nhà -- từng bước một \end{tabular}};
+    \node[text=MLIOTgold, font=\small] at ([yshift=-1.9cm]current page.center)
+      {Dành cho người mới: không bỏ sót bước nào};
+  \end{tikzpicture}
+\end{frame}
+
+% ------------------------------------------------------------
+%  0.3a INSTALL OVERVIEW
+% ------------------------------------------------------------
+\begin{frame}{Cài đặt: ta cần bốn công cụ -- chỉ một lần duy nhất}
+  \footnotesize
+  Bốn công cụ dưới đây ghép thành ``dây chuyền'' biến code thành firmware chạy trên board. Cài một lần ở nhà, dùng cho cả khóa học.
+  \vspace{0.2em}
+  \begin{center}
+  \begin{tabular}{@{}p{3.4cm}p{5.4cm}p{2.9cm}@{}}
+    \toprule
+    \textbf{\footnotesize Công cụ} & \textbf{\footnotesize Vai trò (nói đơn giản)} & \textbf{\footnotesize Lấy ở đâu} \\
+    \midrule
+    \footnotesize \texttt{arm-none-eabi-gcc} & \footnotesize dịch code C thành mã máy cho chip ARM & \footnotesize winget / apt \\
+    \footnotesize \texttt{cmake}             & \footnotesize mô tả dự án, sinh cấu hình build & \footnotesize winget / apt \\
+    \footnotesize \texttt{ninja}             & \footnotesize chạy các lệnh biên dịch (rất nhanh) & \footnotesize winget / apt \\
+    \footnotesize STM32CubeProgrammer         & \footnotesize nạp firmware xuống board qua ST-Link & \footnotesize trang chủ ST \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \vspace{0.2em}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Chuẩn bị trước}
+        \footnotesize Máy có Internet, còn khoảng \textbf{2 GB} trống, có \textbf{quyền Admin} (Windows) hoặc \textbf{sudo} (Linux). Dành ra chừng 30 phút.
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{Đọc bản đồ các slide}}
+        \footnotesize Ba công cụ đầu cài \textbf{tự động}. Riêng CubeProgrammer phải tải tay (hay vướng nhất). Dùng \textbf{Windows} thì theo các slide có chữ \textit{Windows}; dùng \textbf{Linux} thì theo các slide chữ \textit{Linux}.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+%  0.3b OPEN A TERMINAL
+% ------------------------------------------------------------
+\begin{frame}{Bước 0 -- Mở ``cửa sổ dòng lệnh'' (Terminal)}
+  \footnotesize
+  Suốt buổi học ta \textbf{gõ lệnh} vào một cửa sổ Terminal thay vì bấm nút. Mở nó lên trước đã:
+  \vspace{0.3em}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Trên Windows}
+        \footnotesize
+        \begin{itemize}
+          \item Nhấn phím \textbf{Windows}, gõ \texttt{PowerShell}, mở \textbf{Windows PowerShell}.
+          \item Hoặc: chuột phải nút \textbf{Start} $\rightarrow$ \textit{Terminal} / \textit{Windows PowerShell}.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Trên Linux (Ubuntu)}
+        \footnotesize
+        \begin{itemize}
+          \item Nhấn \textbf{Ctrl + Alt + T}.
+          \item Hoặc tìm \textit{Terminal} trong danh sách ứng dụng.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{0.4em}
+  \begin{beamercolorbox}[wd=\textwidth, rounded=true, sep=6pt]{block body alerted}
+    \footnotesize Cửa sổ hiện \textbf{con trỏ nhấp nháy} nghĩa là nó đang chờ bạn gõ. Gõ (hoặc \textbf{dán}) một dòng lệnh rồi nhấn \textbf{Enter} để chạy. Mẹo: nên \textbf{copy lệnh} từ tài liệu rồi dán (trong PowerShell bấm chuột phải để dán) để khỏi gõ sai từng ký tự.
+  \end{beamercolorbox}
+\end{frame}
+
+% ------------------------------------------------------------
+%  0.3c WINDOWS 1/4 -- CHECK WINGET
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Windows (1/4): kiểm tra công cụ \texttt{winget}}
+  \footnotesize
+  \texttt{winget} là ``chợ ứng dụng dòng lệnh'' có sẵn trên Windows~10/11 -- nó \textbf{tự tải và cài} phần mềm giúp bạn. Mở PowerShell, gõ:
+  \begin{lstlisting}
+winget --version
+  \end{lstlisting}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Thành công khi...}
+        \footnotesize In ra một số phiên bản, ví dụ \texttt{v1.8.xxxx}. Vậy là dùng được, sang slide kế.
+      \end{block}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{Nếu báo ``not recognized''}}
+        \footnotesize Windows quá cũ hoặc thiếu \textbf{App Installer}. Mở \textbf{Microsoft Store} $\rightarrow$ tìm \texttt{App Installer} $\rightarrow$ bấm \textit{Update}/\textit{Get}. Xong \textbf{mở PowerShell mới} thử lại.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+%  0.3d WINDOWS 2/4 -- INSTALL 3 TOOLS
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Windows (2/4): cài 3 công cụ đầu bằng \texttt{winget}}
+  \footnotesize
+  Dán \textbf{từng dòng}, nhấn Enter, chờ dòng này chạy xong rồi mới sang dòng kế:
+  \begin{lstlisting}
+winget install --id Arm.GnuArmEmbeddedToolchain
+winget install --id Kitware.CMake
+winget install --id Ninja-build.Ninja
+  \end{lstlisting}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Bạn sẽ thấy gì}
+        \footnotesize
+        \begin{itemize}
+          \item Thanh tải phần trăm, rồi dòng \texttt{Successfully installed}.
+          \item Nếu hỏi đồng ý điều khoản: gõ \texttt{Y} rồi Enter.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{Trục trặc nhỏ}}
+        \footnotesize
+        \begin{itemize}
+          \item Hỏi chọn nguồn \texttt{msstore}/\texttt{winget} $\rightarrow$ chọn \texttt{winget}.
+          \item Báo \texttt{already installed} $\rightarrow$ tốt, bỏ qua.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{0.3em}
+  {\scriptsize Cài xong cả ba: \textbf{đóng PowerShell rồi mở cửa sổ mới} để \texttt{PATH} kịp cập nhật (nếu không, lệnh sẽ ``not recognized'' dù đã cài).}
+\end{frame}
+
+% ------------------------------------------------------------
+%  0.3e WINDOWS 3/4 -- INSTALL CUBEPROGRAMMER
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Windows (3/4): cài STM32CubeProgrammer}
+  \footnotesize
+  Công cụ này \textbf{không có} trên \texttt{winget}, phải tải tay từ trang chủ ST (miễn phí):
+  \begin{enumerate}
+    \setlength{\itemsep}{0.2em}
+    \item Lên trang chủ \textbf{ST}, tìm \texttt{STM32CubeProgrammer}, tải bản \textbf{Windows} (file \texttt{.zip}).
+    \item Tạo \textbf{tài khoản ST miễn phí} (bắt buộc mới tải được) -- link tải gửi qua email.
+    \item Giải nén \texttt{.zip}, chạy \texttt{SetupSTM32CubeProgrammer-x.x.x.exe}, bấm \textbf{Next} liên tục, \textbf{giữ nguyên} thư mục cài mặc định.
+    \item Khi hỏi cài \textbf{driver ST-Link} $\rightarrow$ đồng ý (\textit{Install}). Driver này giúp Windows nhận mạch nạp.
+  \end{enumerate}
+  \begin{beamercolorbox}[wd=\textwidth, rounded=true, sep=6pt]{block body alerted}
+    \footnotesize \textbf{Ghi nhớ đường dẫn cài} -- slide sau cần nó. Mặc định thường là:
+    \vspace{2pt}
+    \begin{lstlisting}
+C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin
+    \end{lstlisting}
+  \end{beamercolorbox}
+\end{frame}
+
+% ------------------------------------------------------------
+%  0.3f WINDOWS 4/4 -- ADD TO PATH
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Windows (4/4): thêm công cụ nạp vào PATH}
+  \footnotesize
+  \texttt{winget} tự thêm \texttt{PATH} cho 3 công cụ đầu; CubeProgrammer thì \textbf{không}, nên Windows chưa biết \texttt{STM32\_Programmer\_CLI} nằm đâu. Ta ``chỉ đường'' cho nó:
+  \begin{enumerate}
+    \setlength{\itemsep}{0.15em}
+    \item Copy đường dẫn thư mục \texttt{...\textbackslash bin} (ở slide trước).
+    \item Nhấn \textbf{Windows}, gõ \texttt{environment variables} $\rightarrow$ mở \textit{Edit the system environment variables}.
+    \item Bấm \textbf{Environment Variables...} $\rightarrow$ ở ô \textit{User variables} chọn dòng \texttt{Path} $\rightarrow$ \textbf{Edit...}
+    \item Bấm \textbf{New}, dán đường dẫn \texttt{bin} vào, bấm \textbf{OK} cả ba cửa sổ.
+    \item \textbf{Đóng và mở PowerShell mới}, rồi kiểm tra:
+  \end{enumerate}
+  \begin{lstlisting}
+STM32_Programmer_CLI --version
+  \end{lstlisting}
+  {\scriptsize In ra phiên bản = xong. Vẫn ``not recognized''? Đường dẫn dán sai (phải trỏ đúng thư mục chứa file \texttt{.exe}, kết thúc bằng \texttt{\textbackslash bin}) hoặc bạn chưa mở terminal mới.}
+\end{frame}
+
+% ------------------------------------------------------------
+%  0.3g WINDOWS -- ERROR TABLE
+% ------------------------------------------------------------
+\begin{frame}{Windows: bảng lỗi thường gặp \& cách sửa}
+  \footnotesize
+  \begin{center}
+  \begin{tabular}{@{}p{3.6cm}p{3.3cm}p{4.9cm}@{}}
+    \toprule
+    \textbf{\scriptsize Thông báo lỗi} & \textbf{\scriptsize Nguyên nhân} & \textbf{\scriptsize Cách sửa} \\
+    \midrule
+    \scriptsize \texttt{'winget' ... not recognized} & \scriptsize thiếu App Installer / Windows cũ & \scriptsize cài \texttt{App Installer} từ Store, mở terminal mới \\
+    \scriptsize \texttt{'cmake'/'ninja' not recognized} & \scriptsize chưa mở terminal mới sau khi cài & \scriptsize đóng \& mở lại PowerShell \\
+    \scriptsize \texttt{'STM32\_Programmer\_CLI' not recognized} & \scriptsize chưa thêm \texttt{PATH} / chưa mở terminal mới & \scriptsize làm lại slide 4/4, mở cửa sổ mới \\
+    \scriptsize \texttt{running scripts is disabled} & \scriptsize chính sách chạy script bị chặn & \scriptsize \texttt{Set-ExecutionPolicy -Scope CurrentUser RemoteSigned} \\
+    \scriptsize winget tải chậm / đứng & \scriptsize mạng yếu hoặc server bận & \scriptsize chờ, hoặc chạy lại lệnh \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \vspace{0.3em}
+  {\scriptsize Quy tắc nhớ: gần như mọi lỗi ``\texttt{not recognized}'' đều sửa được bằng \textbf{cài lại đúng} + \textbf{mở cửa sổ terminal mới}.}
+\end{frame}
+
+% ------------------------------------------------------------
+%  0.4a LINUX 1/3 -- INSTALL 3 TOOLS
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Linux (1/3): cài 3 công cụ đầu bằng \texttt{apt}}
+  \footnotesize
+  Áp dụng cho Ubuntu/Debian. \texttt{apt} là trình quản lý gói của hệ thống -- gõ hai lệnh:
+  \begin{lstlisting}
+sudo apt update
+sudo apt install -y gcc-arm-none-eabi cmake ninja-build
+  \end{lstlisting}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Giải thích cho người mới}
+        \footnotesize
+        \begin{itemize}
+          \item \texttt{sudo} = chạy với quyền quản trị; máy hỏi \textbf{mật khẩu đăng nhập} (gõ không hiện ký tự -- cứ gõ rồi Enter).
+          \item \texttt{apt update} làm mới danh sách gói; \texttt{apt install} tải \& cài.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{Distro khác?}}
+        \footnotesize Fedora dùng \texttt{dnf}, Arch dùng \texttt{pacman} (đổi tên gói tương ứng). Báo \texttt{Unable to locate package} $\rightarrow$ chạy \texttt{sudo apt update} trước \& kiểm tra chính tả.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+%  0.4b LINUX 2/3 -- INSTALL CUBEPROGRAMMER
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Linux (2/3): cài STM32CubeProgrammer}
+  \footnotesize
+  CubeProgrammer \textbf{không có} trên \texttt{apt}. Tải file \texttt{.zip} từ trang chủ ST (cần tài khoản miễn phí), rồi trong Terminal:
+  \begin{lstlisting}
+sudo apt install -y default-jre unzip   # bo cai la chuong trinh Java
+unzip en.stm32cubeprg-lin-*.zip
+./SetupSTM32CubeProgrammer-*.linux
+  \end{lstlisting}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Chạy bộ cài}
+        \footnotesize Bộ cài mở cửa sổ đồ họa (Java) $\rightarrow$ bấm \textbf{Next} như trên Windows. Nếu báo \texttt{Permission denied} khi chạy file, cấp quyền chạy: \texttt{chmod +x Setup*.linux}.
+      \end{block}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{Thiếu Java?}}
+        \footnotesize Chạy bộ cài báo \texttt{no java} / \texttt{command not found} $\rightarrow$ bạn chưa cài \texttt{default-jre}. Cài dòng đầu tiên ở trên rồi thử lại.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+%  0.4c LINUX 3/3 -- PATH + UDEV
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Linux (3/3): thêm PATH \& quyền USB (udev)}
+  \footnotesize
+  Chỉ cho shell biết CubeProgrammer ở đâu -- thêm 2 dòng vào \textbf{cuối} \texttt{\textasciitilde/.bashrc}:
+  \begin{lstlisting}
+export STM32_PRG_PATH=$HOME/STMicroelectronics/STM32Cube/STM32CubeProgrammer/bin
+export PATH="$STM32_PRG_PATH:$PATH"
+  \end{lstlisting}
+  Nạp lại cấu hình: \texttt{source \textasciitilde/.bashrc} (hoặc mở terminal mới).
+  \begin{beamercolorbox}[wd=\textwidth, rounded=true, sep=6pt]{block body alerted}
+    \footnotesize \textbf{Bước riêng của Linux -- udev rules:} cắm ST-Link, \texttt{lsusb} thấy \texttt{0483:3748} nhưng khi flash vẫn báo \texttt{Permission denied (errno=13)} vì user thường chưa có quyền ghi device. Cài rule \textbf{một lần}:
+  \end{beamercolorbox}
+  \begin{lstlisting}
+sudo cp "$STM32_PRG_PATH/../Drivers/rules/"*.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules && sudo udevadm trigger
+  \end{lstlisting}
+  {\scriptsize Sau khi cài rule, \textbf{rút và cắm lại} ST-Link để quyền mới có hiệu lực.}
+\end{frame}
+
+% ------------------------------------------------------------
+%  0.4d LINUX -- ERROR TABLE
+% ------------------------------------------------------------
+\begin{frame}{Linux: bảng lỗi thường gặp \& cách sửa}
+  \footnotesize
+  \begin{center}
+  \begin{tabular}{@{}p{4.0cm}p{3.0cm}p{4.8cm}@{}}
+    \toprule
+    \textbf{\scriptsize Thông báo lỗi} & \textbf{\scriptsize Nguyên nhân} & \textbf{\scriptsize Cách sửa} \\
+    \midrule
+    \scriptsize \texttt{command not found} (gcc/cmake/ninja) & \scriptsize chưa cài hoặc gõ sai tên & \scriptsize \texttt{apt install} lại, kiểm tra chính tả \\
+    \scriptsize \texttt{STM32\_Programmer\_CLI: not found} & \scriptsize \texttt{PATH} sai / chưa nạp lại & \scriptsize sửa \texttt{\textasciitilde/.bashrc}, chạy \texttt{source \textasciitilde/.bashrc} \\
+    \scriptsize \texttt{Permission denied (errno=13)} khi flash & \scriptsize thiếu udev rule & \scriptsize cài udev rule (slide trước), cắm lại ST-Link \\
+    \scriptsize bộ cài không chạy / \texttt{no java} & \scriptsize thiếu Java (JRE) & \scriptsize \texttt{sudo apt install default-jre} \\
+    \scriptsize \texttt{Unable to locate package} & \scriptsize danh sách gói cũ & \scriptsize \texttt{sudo apt update} rồi cài lại \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+\end{frame}
+
+% ------------------------------------------------------------
+%  0.5 TOOLS CHECK
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Kiểm tra môi trường: bốn công cụ, bốn vai trò}
+  \footnotesize
+  \begin{lstlisting}
+arm-none-eabi-gcc --version     # trinh bien dich cheo (cross-compiler) cho ARM
+cmake --version                 # sinh cau hinh build
+ninja --version                 # cong cu build thuc thi
+STM32_Programmer_CLI --version  # nap firmware qua ST-Link/SWD
+  \end{lstlisting}
+  \vspace{0.2em}
+  \begin{center}
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    \textbf{\footnotesize Công cụ} & \textbf{\footnotesize Vai trò trong buổi học} \\
+    \midrule
+    \footnotesize \texttt{arm-none-eabi-gcc} & \footnotesize dịch \texttt{.c}/\texttt{.s} thành mã máy Cortex-M3 \\
+    \footnotesize \texttt{cmake} & \footnotesize đọc \texttt{CMakeLists.txt} $\rightarrow$ sinh \texttt{build.ninja} \\
+    \footnotesize \texttt{ninja} & \footnotesize chạy các lệnh biên dịch, song song, tăng dần \\
+    \footnotesize \texttt{STM32\_Programmer\_CLI} & \footnotesize ghi \texttt{.bin} vào flash \texttt{0x08000000} rồi reset \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \vspace{0.3em}
+  {\scriptsize Nếu một lệnh báo ``command not found'' $\rightarrow$ công cụ chưa nằm trong biến môi trường \texttt{PATH}. Ta sẽ kiểm tra ngay tại lớp.}
+\end{frame}
+
+% ------------------------------------------------------------
+%  0.6 CHECK-IN BUILD
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Check-in: build thử dự án mẫu}
+  \footnotesize
+  \textbf{\textcolor{MLIOTnavy}{Bước 1 -- Cấu hình \& biên dịch:}}
+  \begin{lstlisting}
+cmake -B build -G Ninja      # tao thu muc build/, sinh build.ninja
+cmake --build build          # goi Ninja bien dich toan bo
+  \end{lstlisting}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{Thành công khi...}}
+        \footnotesize
+        Trong \texttt{build/} xuất hiện ba file cùng tên:\\[2pt]
+        \texttt{stm32f103\_aht20\_baremetal.elf}\\
+        \texttt{...\,.hex}\quad\texttt{...\,.bin}\\[2pt]
+        và dòng \texttt{Memory region ... \% used} in ra ở cuối.
+      \end{block}
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \begin{block}{Nếu lỗi?}
+        \footnotesize Giơ tay -- ta cùng đọc thông báo lỗi và kiểm tra \texttt{PATH} của toolchain ngay bây giờ.
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{0.3em}
+  {\scriptsize \textit{Ghi chú:} ba file \texttt{.elf/.hex/.bin} do lệnh \texttt{objcopy} trong \texttt{CMakeLists.txt} tự sinh -- ta sẽ mổ xẻ ở Phần 4.}
+\end{frame}
+
+% ------------------------------------------------------------
+%  0.7 WHEN STUCK -- SELF-HELP
+% ------------------------------------------------------------
+\begin{frame}{Khi bị kẹt: 5 bước tự gỡ trước khi hỏi}
+  \footnotesize
+  \begin{enumerate}
+    \setlength{\itemsep}{0.35em}
+    \item \textbf{Đọc kỹ dòng lỗi cuối cùng} -- nó thường nói thẳng đang thiếu gì.
+    \item ``\texttt{not recognized}'' / ``\texttt{command not found}'' = công cụ \textbf{chưa vào PATH}: mở terminal \textbf{mới} và kiểm tra lại phần cài đặt của công cụ đó.
+    \item Sau khi \textbf{cài mới} hoặc \textbf{đổi PATH}, luôn \textbf{mở cửa sổ terminal mới} rồi mới thử.
+    \item Chạy lại bốn lệnh \texttt{--version} để biết \textbf{chính xác} công cụ nào còn thiếu.
+    \item Vẫn kẹt: copy \textbf{nguyên văn} dòng lỗi + ảnh màn hình, hỏi trên nhóm lớp / AI bất kì hoặc mang máy đến sớm 10 phút.
+  \end{enumerate}
+  \vspace{0.2em}
+  \begin{beamercolorbox}[wd=\textwidth, rounded=true, sep=6pt]{block body alerted}
+    \footnotesize \textbf{90\% lỗi cài đặt của người mới} rơi vào ba nguyên nhân: (a) chưa mở terminal mới, (b) \texttt{PATH} thiếu hoặc sai, (c) gõ sai tên lệnh. Kiểm tra ba thứ này \textbf{đầu tiên}.
+  \end{beamercolorbox}
+\end{frame}
+
+% ============================================================
+%  DIVIDER 1
+% ============================================================
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[MLIOTnavy] (current page.north west) rectangle (current page.south east);
+    \node[text=MLIOTwhite, font=\Huge\bfseries] at (current page.center)
+      {\begin{tabular}{c} PHẦN 1 \\[0.3em] \Large Luồng biên dịch: từ \texttt{.c} tới \texttt{.bin} \end{tabular}};
+    \node[text=MLIOTgold, font=\small] at ([yshift=-1.7cm]current page.center)
+      {Preprocess $\rightarrow$ Compile $\rightarrow$ Assemble $\rightarrow$ Link};
+  \end{tikzpicture}
+\end{frame}
+
+% ------------------------------------------------------------
+%  1.1 FOUR STAGES
+% ------------------------------------------------------------
+\begin{frame}{Bốn giai đoạn ẩn sau một lệnh \texttt{gcc}}
+  \begin{center}
+  \scalebox{0.92}{%
+  \begin{tikzpicture}[node distance=0.3cm]
+    \node[box, text width=1.9cm] (src) {\texttt{main.c}\\\scriptsize mã nguồn};
+    \node[box, right=of src, text width=2.0cm] (pp) {Preprocess\\\scriptsize\texttt{gcc -E}};
+    \node[box, right=of pp, text width=2.0cm] (cc) {Compile\\\scriptsize\texttt{gcc -S}};
+    \node[box, right=of cc, text width=2.0cm] (as) {Assemble\\\scriptsize\texttt{gcc -c}};
+    \node[boxhi, right=of as, text width=2.0cm] (ld) {Link\\\scriptsize\texttt{g++} + \texttt{.ld}};
+    \draw[arr] (src) -- (pp);
+    \draw[arr] (pp) -- (cc);
+    \draw[arr] (cc) -- (as);
+    \draw[arr] (as) -- (ld);
+    \node[lbl, below=0.12cm of pp] {\texttt{.i}};
+    \node[lbl, below=0.12cm of cc] {\texttt{.s}};
+    \node[lbl, below=0.12cm of as] {\texttt{.o}};
+    \node[lbl, below=0.12cm of ld] {\texttt{.elf}};
+  \end{tikzpicture}}
+  \end{center}
+  \vspace{0.3em}
+  \begin{itemize}
+    \footnotesize
+    \item \textbf{Preprocess:} xử lý \texttt{\#include}, \texttt{\#define}, \texttt{\#ifdef} -- dán nội dung header, thay macro. Kết quả là một file C ``phẳng''.
+    \item \textbf{Compile:} dịch C sang \textbf{assembly} của kiến trúc đích (Cortex-M3).
+    \item \textbf{Assemble:} dịch assembly sang \textbf{mã máy}, đóng gói thành \textbf{object file} \texttt{.o}.
+    \item \textbf{Link:} ghép mọi \texttt{.o} + thư viện, gán địa chỉ theo linker script $\rightarrow$ \texttt{.elf} hoàn chỉnh.
+  \end{itemize}
+  \vspace{0.2em}
+  {\scriptsize Lệnh \texttt{gcc} thường làm cả bốn bước trong một lần gọi -- nhưng hiểu tách bạch giúp bạn \textbf{đọc đúng tầng gây lỗi}.}
+\end{frame}
+
+% ------------------------------------------------------------
+%  1.2 PREPROCESSOR
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Giai đoạn 1 -- Bộ tiền xử lý (Preprocessor)}
+  \footnotesize
+  Trong \texttt{main.c}, các macro cấu hình cảm biến AHT20 được thay thế \textbf{trước khi} biên dịch:
+  \begin{lstlisting}[language=C]
+#define AHT20_ADDRESS  0x38
+uint8_t init_cmd[3] = {AHT20_CMD_INIT, 0x08, 0x00};
+i2c_write(I2C1, AHT20_ADDRESS, init_cmd, 3);   // 0x38 duoc thay vao day
+  \end{lstlisting}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Preprocessor làm gì}
+        \footnotesize
+        \begin{itemize}
+          \item Dán toàn bộ header (\texttt{\#include "stm32f103xb.h"}) vào file.
+          \item Thay mọi macro bằng giá trị thật.
+          \item Chọn nhánh \texttt{\#ifdef} (VD: \texttt{DEBUG}).
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{Vì sao cần biết}}
+        \footnotesize
+        Lỗi kiểu ``\texttt{AHT20\_ADDRESS undeclared}'' hay macro sai giá trị $\rightarrow$ vấn đề nằm ở \textbf{tầng preprocess}, không phải logic. Xem file đã bung bằng \texttt{arm-none-eabi-gcc -E}.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+%  1.3 COMPILE + WARNINGS
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Giai đoạn 2 -- Compile: nơi cảnh báo xuất hiện}
+  \footnotesize
+  Toolchain của dự án bật cảnh báo nghiêm ngặt (trong \texttt{gcc-arm-none-eabi.cmake}):
+  \begin{lstlisting}
+-Wall -Wextra -Wpedantic     # bat gan nhu moi canh bao huu ich
+-O0 -g3                       # Debug: khong toi uu, day du thong tin debug
+-Os -g0                       # Release: toi uu dung luong (flash nho)
+  \end{lstlisting}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Đọc thông báo compiler}
+        \footnotesize
+        \begin{itemize}
+          \item \texttt{error:} $\rightarrow$ build dừng, phải sửa (VD thiếu \texttt{;}, sai kiểu).
+          \item \texttt{warning:} $\rightarrow$ build vẫn chạy nhưng là \textbf{mùi lỗi} (biến chưa dùng, so sánh sai dấu).
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{\texttt{-O0} vs \texttt{-Os}}}
+        \footnotesize
+        \begin{itemize}
+          \item \texttt{-O0 -g3}: dễ debug từng dòng, code lớn hơn.
+          \item \texttt{-Os}: nén chặt cho vừa 64\,KB flash của Blue Pill.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{0.3em}
+  {\scriptsize Cờ \texttt{-ffunction-sections -fdata-sections} đặt mỗi hàm/biến vào một section riêng -- chuẩn bị cho linker \textbf{loại bỏ code chết} ở giai đoạn 4.}
+\end{frame}
+
+% ------------------------------------------------------------
+%  1.4 OBJECT FILE ANATOMY
+% ------------------------------------------------------------
+\begin{frame}{Giai đoạn 3 -- Object file \texttt{.o} chứa gì bên trong?}
+  \begin{columns}[T]
+    \begin{column}{0.46\textwidth}
+      \begin{center}
+      \begin{tikzpicture}[node distance=0.12cm]
+        \node[boxwide, minimum height=0.7cm, text width=3.4cm, fill=MLIOTlight] (t) {\texttt{.text}\\\scriptsize mã lệnh (hàm)};
+        \node[boxwide, below=of t, minimum height=0.7cm, text width=3.4cm, fill=MLIOTlight] (r) {\texttt{.rodata}\\\scriptsize hằng số, chuỗi \texttt{"..."}};
+        \node[boxwide, below=of r, minimum height=0.7cm, text width=3.4cm, fill=MLIOTbglight] (d) {\texttt{.data}\\\scriptsize biến toàn cục có giá trị đầu};
+        \node[boxwide, below=of d, minimum height=0.7cm, text width=3.4cm, fill=MLIOTbglight] (b) {\texttt{.bss}\\\scriptsize biến toàn cục = 0};
+        \node[boxwide, below=of b, minimum height=0.7cm, text width=3.4cm, fill=MLIOTlight] (s) {bảng \textbf{symbol} + \textbf{relocation}};
+      \end{tikzpicture}
+      \end{center}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Điểm mấu chốt}
+        \footnotesize
+        \begin{itemize}
+          \item Mỗi file \texttt{.c} dịch \textbf{độc lập} thành một \texttt{.o} -- chưa biết địa chỉ tuyệt đối.
+          \item Hàm gọi tới hàm ở file khác (VD \texttt{main.c} gọi \texttt{i2c\_write}) tạm để \textbf{ô trống} + một ghi chú ``relocation''.
+          \item Bảng symbol liệt kê tên hàm/biến mà file này \textbf{cung cấp} và \textbf{cần}.
+        \end{itemize}
+      \end{block}
+      \vspace{0.2em}
+      {\footnotesize Quan sát bằng \texttt{arm-none-eabi-nm main.o} (liệt kê symbol) hoặc \texttt{objdump -h} (liệt kê section).}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+%  1.5 LINKER — RESOLUTION
+% ------------------------------------------------------------
+\begin{frame}{Giai đoạn 4 -- Linker: ghép mảnh \& gán địa chỉ}
+  \begin{center}
+  \scalebox{0.9}{%
+  \begin{tikzpicture}[node distance=0.35cm]
+    \node[box, text width=1.9cm] (o1) {\texttt{main.o}};
+    \node[box, below=0.2cm of o1, text width=1.9cm] (o2) {\texttt{i2c\_handler.o}};
+    \node[box, below=0.2cm of o2, text width=1.9cm] (o3) {\texttt{uart\_handler.o}};
+    \node[box, right=1.4cm of o2, text width=2.2cm, fill=MLIOTlight] (ld) {Linker\\\scriptsize+ \texttt{.ld} script};
+    \node[boxhi, right=1.2cm of ld, text width=2.2cm] (elf) {\texttt{.elf}\\\scriptsize địa chỉ tuyệt đối};
+    \draw[arr] (o1) -- (ld);
+    \draw[arr] (o2) -- (ld);
+    \draw[arr] (o3) -- (ld);
+    \draw[arr] (ld) -- (elf);
+  \end{tikzpicture}}
+  \end{center}
+  \vspace{0.3em}
+  \begin{itemize}
+    \footnotesize
+    \item \textbf{Symbol resolution:} nối lời gọi \texttt{i2c\_write} trong \texttt{main.o} tới định nghĩa thật trong \texttt{i2c\_handler.o}.
+    \item \textbf{Relocation:} điền địa chỉ tuyệt đối vào các ``ô trống'' -- dựa trên bản đồ bộ nhớ do linker script quy định.
+    \item \textbf{Garbage collection:} với \texttt{-Wl,--gc-sections}, hàm không ai gọi bị \textbf{loại khỏi} \texttt{.elf} $\rightarrow$ firmware gọn hơn.
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------
+%  1.6 UNDEFINED REFERENCE
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Lỗi linker kinh điển: \texttt{undefined reference}}
+  \footnotesize
+  Giả sử ta quên khai báo \texttt{uart\_handler.c} trong \texttt{CMakeLists.txt}:
+  \begin{lstlisting}
+main.c:(.text+0x4a): undefined reference to `uart_log'
+collect2: error: ld returned 1 exit status
+  \end{lstlisting}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \begin{block}{Đọc lỗi này thế nào}
+        \footnotesize
+        \begin{itemize}
+          \item \textit{Compile} đã xong (mỗi \texttt{.o} tự dịch được).
+          \item Lỗi ở \textbf{linker}: có lời gọi \texttt{uart\_log} nhưng \textbf{không file \texttt{.o} nào cung cấp} định nghĩa.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{Cách sửa}}
+        \footnotesize Thêm file nguồn thiếu vào \texttt{target\_sources(...)} hoặc liên kết đúng thư viện, rồi cấu hình lại.
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{0.3em}
+  {\scriptsize Quy tắc nhớ: \textit{undefined reference} = ``thiếu file/thư viện'' (tầng link); \textit{expected `;'} = ``sai cú pháp'' (tầng compile).}
+\end{frame}
+
+% ------------------------------------------------------------
+%  1.7 ELF / BIN / HEX
+% ------------------------------------------------------------
+\begin{frame}{Ba đầu ra: \texttt{.elf} -- \texttt{.hex} -- \texttt{.bin}}
+  \begin{center}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    \textbf{\footnotesize File} & \textbf{\footnotesize Nội dung} & \textbf{\footnotesize Dùng để} \\
+    \midrule
+    \footnotesize \texttt{.elf} & \footnotesize mã máy + section + \textbf{symbol/debug} & \footnotesize debug (GDB), phân tích, đo size \\
+    \footnotesize \texttt{.hex} & \footnotesize dữ liệu + \textbf{địa chỉ} (Intel HEX, ASCII) & \footnotesize nạp bằng nhiều công cụ khác nhau \\
+    \footnotesize \texttt{.bin} & \footnotesize \textbf{chỉ} byte nhị phân thuần, không địa chỉ & \footnotesize nạp thẳng vào một địa chỉ cho trước \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \vspace{0.5em}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Vì sao có nhiều định dạng}
+        \footnotesize
+        \texttt{.elf} là bản ``đầy đủ'' nhưng có thông tin thừa với chip. \texttt{.bin}/\texttt{.hex} là bản ``rút gọn'' chỉ chứa thứ thật sự ghi vào flash.
+      \end{block}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{Lưu ý khi nạp \texttt{.bin}}}
+        \footnotesize
+        \texttt{.bin} \textbf{không} mang địa chỉ, nên khi nạp phải \textbf{chỉ rõ} \texttt{0x08000000} cho công cụ (thấy ở Phần 5).
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+%  1.8 OBJCOPY
+% ------------------------------------------------------------
+\begin{frame}[fragile]{\texttt{.hex}/\texttt{.bin} sinh ra từ đâu? -- \texttt{objcopy}}
+  \footnotesize
+  Trong \texttt{CMakeLists.txt}, sau khi có \texttt{.elf}, hai lệnh \texttt{objcopy} tự chạy (post-build):
+  \begin{lstlisting}
+arm-none-eabi-objcopy -O ihex   project.elf  project.hex   # trich ra Intel HEX
+arm-none-eabi-objcopy -O binary project.elf  project.bin   # trich ra binary thuan
+arm-none-eabi-size              project.elf                # in kich thuoc text/data/bss
+  \end{lstlisting}
+  \begin{block}{\textcolor{MLIOTwhite}{Điều đang xảy ra}}
+    \footnotesize
+    \begin{itemize}
+      \item \texttt{objcopy} ``lột'' phần debug/symbol khỏi \texttt{.elf}, chỉ giữ dữ liệu sẽ nằm trên chip.
+      \item Nhờ vậy, một lần build cho ra đủ ba file mà \textbf{không cần gõ tay} -- CMake lo phần này.
+    \end{itemize}
+  \end{block}
+\end{frame}
+
+% ------------------------------------------------------------
+%  1.9 ACTIVITY — size
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Hoạt động (5') -- soi kích thước firmware thật}
+  \footnotesize
+  Trong thư mục \texttt{build/} vừa tạo ở Check-in, chạy:
+  \begin{lstlisting}
+arm-none-eabi-size build/stm32f103_aht20_baremetal.elf
+#   text    data     bss     dec     hex filename
+#   ....     ...     ...    ....    ....  ...
+  \end{lstlisting}
+  \begin{block}{Câu hỏi thảo luận}
+    \begin{itemize}
+      \footnotesize
+      \item Cột \texttt{text} (mã + hằng số) lớn hơn hay \texttt{data} lớn hơn? Vì sao \texttt{text} chiếm FLASH?
+      \item \texttt{text + data} chiếm bao nhiêu trong 64\,KB FLASH? Còn dư bao nhiêu chỗ?
+      \item \texttt{data + bss} chiếm bao nhiêu trong 20\,KB RAM?
+      \item Mở file \texttt{.map} và tìm dòng chứa \texttt{Reset\_Handler} -- nó nằm ở địa chỉ nào?
+    \end{itemize}
+  \end{block}
+\end{frame}
+
+% ------------------------------------------------------------
+%  BREAK 1
+% ------------------------------------------------------------
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[MLIOTgold] (current page.north west) rectangle (current page.south east);
+    \node[text=MLIOTnavy, font=\Huge\bfseries] at (current page.center) {GIẢI LAO};
+  \end{tikzpicture}
+\end{frame}
+
+% ============================================================
+%  DIVIDER 2
+% ============================================================
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[MLIOTnavy] (current page.north west) rectangle (current page.south east);
+    \node[text=MLIOTwhite, font=\Huge\bfseries] at (current page.center)
+      {\begin{tabular}{c} PHẦN 2 \\[0.3em] \Large Bộ nhớ MCU \& Linker script \end{tabular}};
+    \node[text=MLIOTgold, font=\small] at ([yshift=-1.7cm]current page.center)
+      {Firmware nằm ở đâu trên chip?};
+  \end{tikzpicture}
+\end{frame}
+
+% ------------------------------------------------------------
+%  2.1 MEMORY MAP
+% ------------------------------------------------------------
+\begin{frame}{Bản đồ bộ nhớ STM32F103C8T6}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{center}
+      \begin{tikzpicture}
+        \node[boxwide, minimum height=1.7cm, text width=3.9cm, fill=MLIOTlight] (flash)
+          {\textbf{FLASH} (rx)\\0x0800\,0000 -- 0x0800\,FFFF\\\textbf{64 KB}\\[2pt]\scriptsize \texttt{.isr\_vector} + \texttt{.text} + \texttt{.rodata}};
+        \node[boxwide, below=0.6cm of flash, minimum height=1.7cm, text width=3.9cm, fill=MLIOTbglight] (ram)
+          {\textbf{RAM} (xrw)\\0x2000\,0000 -- 0x2000\,4FFF\\\textbf{20 KB}\\[2pt]\scriptsize \texttt{.data} + \texttt{.bss} + heap/stack};
+      \end{tikzpicture}
+      \end{center}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{Hai vùng, hai vai trò}}
+        \footnotesize
+        \begin{itemize}
+          \item \textbf{FLASH} (bền, đọc-thực-thi): giữ chương trình ngay cả khi mất điện $\rightarrow$ nơi firmware ``định cư''.
+          \item \textbf{RAM} (nhanh, đọc-ghi, mất khi tắt nguồn): nơi biến làm việc và ngăn xếp (stack) sống lúc chạy.
+        \end{itemize}
+      \end{block}
+      \vspace{0.3em}
+      {\footnotesize Con số này \textbf{không phải quy ước ngẫu nhiên} -- nó do kiến trúc chip quy định và được ghi thẳng trong \texttt{STM32F103XX\_FLASH.ld}.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+%  2.2 LINKER SCRIPT — MEMORY
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Linker script (1): khối \texttt{MEMORY}}
+  \footnotesize Trích nguyên văn từ \texttt{STM32F103XX\_FLASH.ld}:
+  \begin{lstlisting}
+MEMORY
+{
+  RAM   (xrw) : ORIGIN = 0x20000000, LENGTH = 20K
+  FLASH (rx)  : ORIGIN = 0x08000000, LENGTH = 64K
+}
+_estack = ORIGIN(RAM) + LENGTH(RAM);   /* dinh RAM = day cua stack */
+  \end{lstlisting}
+  \begin{block}{\textcolor{MLIOTwhite}{Ý nghĩa}}
+    \footnotesize
+    \begin{itemize}
+      \item Khai báo cho linker biết \textbf{có những vùng nhớ nào}, bắt đầu ở đâu, dài bao nhiêu, quyền gì (\texttt{r}/\texttt{w}/\texttt{x}).
+      \item \texttt{\_estack} đặt đỉnh ngăn xếp ở \textbf{cuối RAM} -- stack lớn dần \textbf{đi xuống} từ đây.
+      \item Nếu code/data vượt \texttt{LENGTH}, linker báo lỗi \texttt{region overflowed} -- an toàn hơn tràn âm thầm.
+    \end{itemize}
+  \end{block}
+\end{frame}
+
+% ------------------------------------------------------------
+%  2.3 SECTIONS — FLASH
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Linker script (2): sắp xếp section vào FLASH}
+  \footnotesize
+  \begin{lstlisting}
+SECTIONS
+{
+  .isr_vector : { KEEP(*(.isr_vector)) } >FLASH   /* bang vector ngat, dat DAU tien */
+  .text       : { *(.text*) *(.rodata*) } >FLASH  /* ma lenh + hang so */
+  ...
+}
+  \end{lstlisting}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Thứ tự quan trọng}
+        \footnotesize
+        \begin{itemize}
+          \item \texttt{.isr\_vector} \textbf{bắt buộc} nằm ngay \texttt{0x08000000} -- CPU tìm bảng vector đúng ở đó khi reset.
+          \item \texttt{KEEP(...)} chặn \texttt{--gc-sections} xóa nhầm bảng vector (dù ``không ai gọi'').
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{\texttt{>FLASH} nghĩa là gì}}
+        \footnotesize Toán tử \texttt{>FLASH} bảo linker: ``đặt section này vào vùng FLASH''. Đây là cách bản đồ bộ nhớ được áp lên firmware.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+%  2.4 LMA vs VMA
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Linker script (3): \texttt{.data} -- nghịch lý ``ở hai nơi''}
+  \footnotesize
+  \begin{lstlisting}
+_sidata = LOADADDR(.data);            /* dia chi TAI (LMA) - nam trong FLASH */
+.data : { _sdata = .; *(.data*) _edata = .; } >RAM AT> FLASH   /* chay o RAM (VMA) */
+  \end{lstlisting}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Vì sao \texttt{.data} có hai địa chỉ}
+        \footnotesize
+        \begin{itemize}
+          \item Biến có giá trị đầu (\texttt{int x = 5;}) phải \textbf{lưu bền} $\rightarrow$ giá trị nằm trong \textbf{FLASH} (LMA).
+          \item Nhưng biến cần \textbf{ghi được} lúc chạy $\rightarrow$ phải sống trong \textbf{RAM} (VMA).
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{Ai chép từ FLASH sang RAM?}}
+        \footnotesize
+        \texttt{Reset\_Handler} (startup) chép khối \texttt{.data} từ \texttt{\_sidata} (FLASH) sang \texttt{\_sdata..\_edata} (RAM) \textbf{trước khi} vào \texttt{main()}.
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{0.3em}
+  {\scriptsize \texttt{AT> FLASH} = ``địa chỉ tải nằm ở FLASH''; \texttt{>RAM} = ``địa chỉ chạy nằm ở RAM''. Hai khái niệm LMA/VMA là chìa khóa hiểu startup.}
+\end{frame}
+
+% ------------------------------------------------------------
+%  2.5 BSS + STACK
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Linker script (4): \texttt{.bss}, heap \& stack}
+  \footnotesize
+  \begin{lstlisting}
+.bss : { _sbss = .; *(.bss*) *(COMMON) _ebss = .; } >RAM   /* bien = 0 */
+._user_heap_stack : { . = . + 0x200;  . = . + 0x400; } >RAM /* heap + stack toi thieu */
+  \end{lstlisting}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{\texttt{.bss} -- ``chỗ trống được đặt về 0''}
+        \footnotesize
+        Biến toàn cục không khởi tạo (\texttt{static int c;}) \textbf{không tốn FLASH} -- linker chỉ cần biết \textbf{cần bao nhiêu RAM}; startup sẽ \texttt{memset} về 0.
+      \end{block}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{\texttt{\_Min\_Stack\_Size}}}
+        \footnotesize
+        Dòng \texttt{. = . + 0x400} ``giữ chỗ'' 1\,KB cho stack. Nếu tổng vượt 20\,KB RAM $\rightarrow$ lỗi lúc link, không phải khi chạy.
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{0.3em}
+  {\scriptsize Nhờ tính trước ở tầng link, ta biết firmware có ``vừa RAM'' hay không \textbf{trước khi} nạp xuống board.}
+\end{frame}
+
+% ------------------------------------------------------------
+%  2.6 STARTUP SEQUENCE
+% ------------------------------------------------------------
+\begin{frame}{Khi bấm reset, chuyện gì xảy ra?}
+  \begin{center}
+  \scalebox{0.9}{%
+  \begin{tikzpicture}[node distance=0.3cm]
+    \node[box, text width=2.3cm] (a) {CPU đọc\\\texttt{0x08000000}\\\scriptsize $\rightarrow$ nạp \texttt{SP}};
+    \node[box, right=of a, text width=2.3cm] (b) {đọc \texttt{0x08000004}\\\scriptsize $\rightarrow$ nhảy tới \texttt{Reset\_Handler}};
+    \node[box, right=of b, text width=2.3cm] (c) {chép \texttt{.data}\\FLASH$\to$RAM\\+ xóa \texttt{.bss}};
+    \node[box, right=of c, text width=2.0cm] (d) {gọi\\\texttt{SystemInit()}\\\scriptsize (72 MHz)};
+    \node[boxhi, right=of d, text width=1.7cm] (e) {gọi\\\texttt{main()}};
+    \draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d); \draw[arr] (d)--(e);
+  \end{tikzpicture}}
+  \end{center}
+  \vspace{0.4em}
+  \begin{itemize}
+    \footnotesize
+    \item Hai từ đầu của bảng vector (\texttt{.isr\_vector}) chính là \textbf{giá trị stack pointer} và \textbf{địa chỉ \texttt{Reset\_Handler}}.
+    \item \texttt{Reset\_Handler} dựng môi trường C (\texttt{.data}, \texttt{.bss}) rồi mới trao quyền cho \texttt{main()} -- đó là lý do biến toàn cục có giá trị đúng ngay dòng đầu \texttt{main}.
+    \item \texttt{SystemInit()} (trong \texttt{system\_stm32f1xx.c}) cấu hình PLL đưa clock lên 72\,MHz trước khi ứng dụng chạy.
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------
+%  2.7 WHY LINKER SCRIPT
+% ------------------------------------------------------------
+\begin{frame}{Vì sao lập trình viên nhúng phải hiểu linker script?}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Đọc được \& sửa được}
+        \footnotesize
+        \begin{itemize}
+          \item Chuyển sang chip có 128\,KB flash: chỉ đổi \texttt{LENGTH}.
+          \item Đặt bootloader ở đầu flash: dời \texttt{ORIGIN} của ứng dụng.
+          \item Đưa một hàm chạy trong RAM (tốc độ cao): dùng section \texttt{.RamFunc}.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{Gỡ lỗi vùng nhớ}}
+        \footnotesize
+        \begin{itemize}
+          \item ``\texttt{region FLASH overflowed}'': firmware quá to.
+          \item Chương trình chạy sai sau khi thêm mảng lớn: có thể \textbf{tràn stack} đè lên \texttt{.bss}.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{0.5em}
+  \begin{center}
+    \begin{beamercolorbox}[wd=0.92\textwidth, rounded=true, sep=6pt, center]{block body alerted}
+      \footnotesize Buổi học này chỉ cần \textbf{đọc hiểu vai trò} từng phần. Việc tự viết một linker script từ đầu sẽ để dành cho chủ đề bootloader về sau.
+    \end{beamercolorbox}
+  \end{center}
+\end{frame}
+
+% ============================================================
+%  DIVIDER 3
+% ============================================================
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[MLIOTnavy] (current page.north west) rectangle (current page.south east);
+    \node[text=MLIOTwhite, font=\Huge\bfseries] at (current page.center)
+      {\begin{tabular}{c} PHẦN 3 \\[0.3em] \Large CMake -- mô tả dự án một lần \end{tabular}};
+    \node[text=MLIOTgold, font=\small] at ([yshift=-1.7cm]current page.center)
+      {Một file mô tả, độc lập IDE};
+  \end{tikzpicture}
+\end{frame}
+
+% ------------------------------------------------------------
+%  3.1 WHAT IS CMAKE
+% ------------------------------------------------------------
+\begin{frame}{CMake là gì -- và \textit{không} là gì?}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Định nghĩa}
+        \footnotesize
+        CMake \textbf{không phải} trình biên dịch, cũng \textbf{không} trực tiếp build. Nó là \textbf{bộ sinh cấu hình}: đọc \texttt{CMakeLists.txt} rồi tạo file cho công cụ build thật sự (ở đây là Ninja).
+      \end{block}
+      \vspace{0.2em}
+      \begin{block}{\textcolor{MLIOTwhite}{Không có CMake thì sao?}}
+        \footnotesize Bạn phải tự gõ tay hàng chục cờ \texttt{gcc} (include path, \texttt{-mcpu}, \texttt{-D}, đường dẫn \texttt{.ld}...) \textbf{mỗi lần} build -- dễ sai, khó chia sẻ.
+      \end{block}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{center}
+      \begin{tikzpicture}[node distance=0.35cm]
+        \node[box, text width=2.9cm] (cmt) {\texttt{CMakeLists.txt}\\\scriptsize mô tả \textbf{cái gì} cần build};
+        \node[box, below=of cmt, text width=2.9cm] (cmake) {\texttt{cmake}\\\scriptsize sinh \textbf{cách} build};
+        \node[box, below=of cmake, text width=2.9cm] (ninja) {\texttt{build.ninja}\\\scriptsize kịch bản cho Ninja};
+        \node[boxhi, below=of ninja, text width=2.9cm] (bin) {\texttt{ninja} $\rightarrow$ \texttt{.elf}};
+        \draw[arr] (cmt) -- (cmake);
+        \draw[arr] (cmake) -- (ninja);
+        \draw[arr] (ninja) -- (bin);
+      \end{tikzpicture}
+      \end{center}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+%  3.2 CMAKELISTS WALKTHROUGH 1
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Đọc \texttt{CMakeLists.txt} (1): sản phẩm \& nguồn}
+  \footnotesize
+  \begin{lstlisting}
+set(CMAKE_PROJECT_NAME stm32f103_aht20_baremetal)
+include("cmake/gcc-arm-none-eabi.cmake")   # 1. chi dinh cross-compiler
+project(${CMAKE_PROJECT_NAME})
+enable_language(C ASM)                      # baremetal: co ca file .s
+add_executable(${CMAKE_PROJECT_NAME})       # 2. khai bao "san pham" can tao
+
+target_sources(${CMAKE_PROJECT_NAME} PRIVATE
+    main.c  i2c_handler.c  uart_handler.c
+    startup_stm32f103xb.s  system_stm32f1xx.c)   # 3. gom source
+  \end{lstlisting}
+  \begin{block}{\textcolor{MLIOTwhite}{Ba việc cốt lõi}}
+    \footnotesize
+    \ding{202}~\texttt{include(...cmake)} nạp toolchain (build cho ARM, không phải PC).\quad
+    \ding{203}~\texttt{add\_executable} khai báo mục tiêu.\quad
+    \ding{204}~\texttt{target\_sources} liệt kê mọi file nguồn -- \textbf{quên file nào ở đây} chính là nguồn của lỗi \texttt{undefined reference}.
+  \end{block}
+\end{frame}
+
+% ------------------------------------------------------------
+%  3.3 CMAKELISTS WALKTHROUGH 2
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Đọc \texttt{CMakeLists.txt} (2): macro \& include path}
+  \footnotesize
+  \begin{lstlisting}
+target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
+    STM32F103xB  USE_FULL_ASSERT  HSI_VALUE=8000000
+    $<$<CONFIG:Debug>:DEBUG>)               # chi dinh nghia DEBUG khi build Debug
+
+target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
+    ${CMAKE_SOURCE_DIR})                    # noi tim file .h
+  \end{lstlisting}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{\texttt{compile\_definitions} = \texttt{-D}}
+        \footnotesize
+        Tương đương \texttt{-DSTM32F103xB} trên dòng lệnh gcc. \texttt{STM32F103xB} chọn đúng nhánh header cho chip; \texttt{HSI\_VALUE} khai báo tần số dao động nội.
+      \end{block}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{Biểu thức generator}}
+        \footnotesize
+        \texttt{\$<\$<CONFIG:Debug>:DEBUG>} nghĩa là ``chỉ thêm \texttt{DEBUG} khi cấu hình là Debug'' -- một macro, hai kiểu build.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+%  3.4 POST-BUILD
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Đọc \texttt{CMakeLists.txt} (3): việc sau khi build}
+  \footnotesize
+  \begin{lstlisting}
+add_custom_command(TARGET ${CMAKE_PROJECT_NAME} POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O ihex   $<TARGET_FILE:...> project.hex
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:...> project.bin
+    COMMAND ${CMAKE_SIZE}              $<TARGET_FILE:...>)   # in size
+  \end{lstlisting}
+  \begin{block}{\textcolor{MLIOTwhite}{Vì sao gắn vào CMake}}
+    \footnotesize
+    \begin{itemize}
+      \item Mỗi lần \texttt{.elf} được tạo, ba lệnh này \textbf{tự chạy} $\rightarrow$ luôn có \texttt{.hex/.bin} mới nhất, đồng bộ với code.
+      \item \texttt{ADDITIONAL\_CLEAN\_FILES} khai báo \texttt{.map/.hex/.bin} để lệnh \texttt{clean} dọn sạch -- tránh nạp nhầm file cũ.
+    \end{itemize}
+  \end{block}
+  {\scriptsize Đây chính là lý do ở Check-in, chỉ một lệnh build mà có ngay đủ ba đầu ra.}
+\end{frame}
+
+% ------------------------------------------------------------
+%  3.5 TOOLCHAIN FILE 1
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Toolchain file (1): cách CMake biết ``build cho ARM''}
+  \footnotesize Trích \texttt{cmake/gcc-arm-none-eabi.cmake}:
+  \begin{lstlisting}
+set(CMAKE_SYSTEM_NAME     Generic)        # khong phai Windows/Linux -> baremetal
+set(CMAKE_SYSTEM_PROCESSOR arm)
+set(TOOLCHAIN_PREFIX      arm-none-eabi-)
+set(CMAKE_C_COMPILER      ${TOOLCHAIN_PREFIX}gcc)
+set(CMAKE_OBJCOPY         ${TOOLCHAIN_PREFIX}objcopy)
+set(CMAKE_SIZE            ${TOOLCHAIN_PREFIX}size)
+  \end{lstlisting}
+  \begin{block}{\textcolor{MLIOTwhite}{Điểm cốt lõi}}
+    \footnotesize
+    \begin{itemize}
+      \item \texttt{CMAKE\_SYSTEM\_NAME Generic} báo cho CMake: đích là hệ \textbf{không có HĐH} -- không tự thêm thư viện của PC.
+      \item Mọi công cụ (\texttt{gcc}, \texttt{objcopy}, \texttt{size}) đều mang tiền tố \texttt{arm-none-eabi-} thay vì bản của máy chủ.
+    \end{itemize}
+  \end{block}
+\end{frame}
+
+% ------------------------------------------------------------
+%  3.6 TOOLCHAIN FILE 2
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Toolchain file (2): các cờ quyết định firmware}
+  \footnotesize
+  \begin{lstlisting}
+set(TARGET_FLAGS "-mcpu=cortex-m3")                 # dung loi CPU cua Blue Pill
+... -ffunction-sections -fdata-sections             # tach section de bo code chet
+... -T "STM32F103XX_FLASH.ld"                        # nhung linker script
+... --specs=nano.specs                               # newlib-nano: thu vien C gon
+... -Wl,--gc-sections                                # linker XOA section khong dung
+... -Wl,-Map=project.map -Wl,--print-memory-usage    # xuat ban do + bao % bo nho
+  \end{lstlisting}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Nhóm cờ CPU \& linker}
+        \footnotesize \texttt{-mcpu=cortex-m3} sai $\rightarrow$ sinh lệnh chip không hiểu. \texttt{-T ...ld} nối linker script vào mọi lần link.
+      \end{block}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{Nhóm cờ tối ưu dung lượng}}
+        \footnotesize \texttt{nano.specs} + \texttt{--gc-sections} giúp firmware vừa 64\,KB. \texttt{--print-memory-usage} in ngay \% flash/RAM đã dùng.
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{0.2em}
+  {\scriptsize Đổi sang chip khác (VD STM32F4) thường chỉ cần sửa \textbf{một file này} -- \texttt{CMakeLists.txt} chính và code ứng dụng không đổi.}
+\end{frame}
+
+% ------------------------------------------------------------
+%  3.7 OUT OF SOURCE
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Out-of-source build: vì sao mọi thứ nằm trong \texttt{build/}}
+  \footnotesize
+  \begin{lstlisting}
+cmake -B build -G Ninja     # -B build: moi file sinh ra deu vao thu muc build/
+  \end{lstlisting}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Lợi ích}
+        \footnotesize
+        \begin{itemize}
+          \item Mã nguồn (\texttt{.c/.h}) \textbf{sạch}, không lẫn file trung gian \texttt{.o/.ninja}.
+          \item Xóa sạch build chỉ cần xóa một thư mục \texttt{build/}.
+          \item \texttt{.gitignore} chỉ cần bỏ qua \texttt{build/} là đủ.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{Trong \texttt{build/} có gì}}
+        \footnotesize
+        \texttt{build.ninja}, các \texttt{.o}, \texttt{.elf/.hex/.bin}, \texttt{.map}, và \texttt{compile\_commands.json} (phục vụ clangd/VS Code index).
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ============================================================
+%  DIVIDER 4
+% ============================================================
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[MLIOTnavy] (current page.north west) rectangle (current page.south east);
+    \node[text=MLIOTwhite, font=\Huge\bfseries] at (current page.center)
+      {\begin{tabular}{c} PHẦN 4 \\[0.3em] \Large Ninja \& tự động hóa bằng script \end{tabular}};
+    \node[text=MLIOTgold, font=\small] at ([yshift=-1.7cm]current page.center)
+      {Build nhanh -- và gói thành một lệnh};
+  \end{tikzpicture}
+\end{frame}
+
+% ------------------------------------------------------------
+%  4.1 NINJA VS MAKE
+% ------------------------------------------------------------
+\begin{frame}{Ninja so với Make: nhanh hơn ở đâu?}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Make truyền thống}
+        \footnotesize
+        \begin{itemize}
+          \item Đọc \texttt{Makefile} viết tay, tự dò phụ thuộc lúc chạy $\rightarrow$ chậm với dự án lớn.
+          \item Cấu hình song song thủ công (\texttt{-j}).
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{Ninja}}
+        \footnotesize
+        \begin{itemize}
+          \item \texttt{build.ninja} do CMake \textbf{sinh sẵn}, đã liệt kê rõ phụ thuộc $\rightarrow$ Ninja chỉ đọc \& chạy.
+          \item \textbf{Tự} song song hóa các file độc lập.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{0.2em}
+  \begin{center}
+  \begin{tikzpicture}
+    \node[boxwide, minimum height=0.6cm, text width=2.5cm] (a) {\texttt{main.c}};
+    \node[boxwide, minimum height=0.6cm, below=0.1cm of a, text width=2.5cm] (b) {\texttt{i2c\_handler.c}};
+    \node[boxwide, minimum height=0.6cm, below=0.1cm of b, text width=2.5cm] (c) {\texttt{uart\_handler.c}};
+    \node[boxhi, minimum height=1.8cm, right=1.2cm of b, text width=3.0cm] (n) {Ninja\\\scriptsize dịch 3 file độc lập \textbf{cùng lúc}};
+    \draw[arr] (a) -- (n);
+    \draw[arr] (b) -- (n);
+    \draw[arr] (c) -- (n);
+  \end{tikzpicture}
+  \end{center}
+  {\scriptsize Ba file \texttt{.c} không phụ thuộc nhau nên có thể biên dịch đồng thời trên nhiều lõi CPU -- rút ngắn thời gian build.}
+\end{frame}
+
+% ------------------------------------------------------------
+%  4.2 DEPENDENCY GRAPH
+% ------------------------------------------------------------
+\begin{frame}{Đồ thị phụ thuộc: cốt lõi của build tăng dần}
+  \begin{center}
+  \scalebox{0.9}{%
+  \begin{tikzpicture}[node distance=0.45cm]
+    \node[box, text width=1.9cm] (h) {\texttt{i2c\_handler.h}};
+    \node[box, below=0.5cm of h, text width=1.9cm] (c) {\texttt{i2c\_handler.c}};
+    \node[box, right=1.3cm of c, text width=1.6cm] (o) {\texttt{i2c\_handler.o}};
+    \node[boxhi, right=1.3cm of o, text width=1.6cm] (e) {\texttt{.elf}};
+    \draw[arr] (h) -- (o);
+    \draw[arr] (c) -- (o);
+    \draw[arr] (o) -- (e);
+    \node[lbl, above=0.1cm of o] {phụ thuộc};
+  \end{tikzpicture}}
+  \end{center}
+  \vspace{0.4em}
+  \begin{itemize}
+    \footnotesize
+    \item Ninja lưu \textbf{dấu thời gian}: chỉ file nào (hoặc header nó phụ thuộc) thay đổi mới được dịch lại.
+    \item Sửa \texttt{i2c\_handler.c} $\rightarrow$ chỉ dịch lại \texttt{i2c\_handler.o} rồi link -- không đụng \texttt{main.o}, \texttt{uart\_handler.o}.
+    \item Sửa một \texttt{.h} dùng chung $\rightarrow$ \textbf{mọi} \texttt{.o} phụ thuộc nó được dịch lại. Đó là lý do đôi khi build ``lâu bất thường''.
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------
+%  4.3 CLI PRACTICE
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Thực hành CLI: hai bước, hai vai trò}
+  \footnotesize
+  \textbf{\textcolor{MLIOTnavy}{Bước 1 -- Cấu hình (sinh \texttt{build.ninja}):}}
+  \begin{lstlisting}
+cmake -B build -G Ninja
+  \end{lstlisting}
+  \textbf{\textcolor{MLIOTnavy}{Bước 2 -- Biên dịch:}}
+  \begin{lstlisting}
+ninja -C build        # tuong duong: cmake --build build
+  \end{lstlisting}
+  \begin{block}{\textcolor{MLIOTwhite}{Khi nào chạy lại bước nào}}
+    \footnotesize
+    \begin{itemize}
+      \item Bước 1 \textbf{chỉ} chạy lại khi đổi cấu trúc dự án: thêm file \texttt{.c}, sửa \texttt{CMakeLists.txt}, đổi cờ.
+      \item Bước 2 chạy lại \textbf{mỗi lần sửa code} -- Ninja tự biết file nào cần build lại.
+    \end{itemize}
+  \end{block}
+\end{frame}
+
+% ------------------------------------------------------------
+%  4.4 INCREMENTAL DEMO
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Cảm nhận build tăng dần}
+  \footnotesize Thử ngay tại lớp: sau khi đã build một lần, chạy lại \texttt{ninja -C build}:
+  \begin{lstlisting}
+$ ninja -C build
+ninja: no work to do.          # khong sua gi -> khong dich lai gi
+  \end{lstlisting}
+  Sau đó sửa một dòng trong \texttt{main.c} rồi chạy lại:
+  \begin{lstlisting}
+$ ninja -C build
+[1/2] Building C object .../main.o     # chi dich lai main.o
+[2/2] Linking C executable ...elf      # roi link
+  \end{lstlisting}
+  \begin{block}{\textcolor{MLIOTwhite}{Bài học}}
+    \footnotesize Vòng lặp phát triển nhúng = \textbf{sửa code $\rightarrow$ build tăng dần $\rightarrow$ nạp}. Build tăng dần khiến bước giữa gần như tức thì, giúp lặp nhanh.
+  \end{block}
+\end{frame}
+
+% ------------------------------------------------------------
+%  4.5 WHY SCRIPT
+% ------------------------------------------------------------
+\begin{frame}{Vì sao gói mọi thứ vào một script?}
+  \begin{center}
+  \begin{tikzpicture}
+    \node[boxwide, text width=5cm, fill=MLIOTlight, minimum height=2.2cm] (before)
+      {\textbf{Gõ tay mỗi lần}\\[3pt]\scriptsize
+       \texttt{rmdir /s /q build}\\
+       \texttt{cmake -B build -G Ninja}\\
+       \texttt{cmake --build build}\\
+       \texttt{STM32\_Programmer\_CLI ...}\\[3pt]
+       $\rightarrow$ 4 lệnh, dễ quên bước, dễ sai thứ tự};
+    \node[boxhi, right=1.3cm of before, text width=4.3cm, minimum height=2.2cm]
+      {\textbf{Một script}\\[3pt]\scriptsize \texttt{build\_and\_flash.bat}\\[3pt]
+       $\rightarrow$ \textbf{một lệnh}, luôn đúng thứ tự, ai chạy cũng ra kết quả như nhau};
+  \end{tikzpicture}
+  \end{center}
+  \vspace{0.5em}
+  \begin{beamercolorbox}[wd=\textwidth, rounded=true, sep=6pt]{block body alerted}
+    \footnotesize Script (\texttt{.bat} trên Windows, \texttt{.sh} trên Linux) chỉ đơn giản là \textbf{đóng gói một chuỗi lệnh terminal} vào một file, để gọi lại bằng một dòng duy nhất. Đây là bước đầu tiên của \textit{tự động hóa có thể tái lập}.
+  \end{beamercolorbox}
+\end{frame}
+
+% ------------------------------------------------------------
+%  4.6 SCRIPT WALKTHROUGH
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Đọc \texttt{build\_and\_flash.bat} thật -- phần build}
+  \footnotesize
+  \begin{lstlisting}
+REM [1] Don dep build cu
+if exist build ( rmdir /s /q build )
+
+REM [2] Cau hinh voi CMake
+cmake -B build -G Ninja
+if %ERRORLEVEL% neq 0 ( echo Configuration failed! & exit /b 1 )
+
+REM [3] Bien dich
+cmake --build build
+if %ERRORLEVEL% neq 0 ( echo Build failed! & exit /b 1 )
+  \end{lstlisting}
+  \begin{block}{\textcolor{MLIOTwhite}{Ý chính}}
+    \footnotesize Logic ``dọn dẹp $\rightarrow$ cấu hình $\rightarrow$ build'' được viết \textbf{một lần}, lấy nguyên văn từ file thật của dự án.
+  \end{block}
+\end{frame}
+
+% ------------------------------------------------------------
+%  4.7 ERROR HANDLING
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Chi tiết quan trọng: kiểm tra \texttt{\%ERRORLEVEL\%}}
+  \footnotesize
+  \begin{lstlisting}
+cmake -B build -G Ninja
+if %ERRORLEVEL% neq 0 ( echo Configuration failed! & exit /b 1 )
+  \end{lstlisting}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Vì sao phải dừng sớm}
+        \footnotesize
+        \begin{itemize}
+          \item Nếu cấu hình lỗi mà vẫn chạy tiếp $\rightarrow$ build trên nền hỏng, thông báo lỗi \textbf{gây hiểu nhầm}.
+          \item \texttt{exit /b 1} dừng ngay, trả \textbf{mã lỗi khác 0}.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{Vì sao mã trả về quan trọng}}
+        \footnotesize
+        Máy chủ CI/CD dựa vào \textbf{mã trả về} để biết ``pass hay fail''. Một script trả 0 khi thất bại sẽ khiến CI báo xanh nhầm.
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{0.3em}
+  {\scriptsize Trên Linux/\texttt{.sh}, tương đương là \texttt{set -e} hoặc kiểm tra \texttt{\$?} sau mỗi lệnh.}
+\end{frame}
+
+% ------------------------------------------------------------
+%  BREAK 2
+% ------------------------------------------------------------
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[MLIOTgold] (current page.north west) rectangle (current page.south east);
+    \node[text=MLIOTnavy, font=\Huge\bfseries] at (current page.center) {GIẢI LAO};
+  \end{tikzpicture}
+\end{frame}
+
+% ============================================================
+%  DIVIDER 5
+% ============================================================
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[MLIOTnavy] (current page.north west) rectangle (current page.south east);
+    \node[text=MLIOTwhite, font=\Huge\bfseries] at (current page.center)
+      {\begin{tabular}{c} PHẦN 5 \\[0.3em] \Large Nạp firmware qua SWD \& CLI \end{tabular}};
+    \node[text=MLIOTgold, font=\small] at ([yshift=-1.7cm]current page.center)
+      {ST-Link, SWD \& STM32\_Programmer\_CLI};
+  \end{tikzpicture}
+\end{frame}
+
+% ------------------------------------------------------------
+%  5.1 SWD WIRING
+% ------------------------------------------------------------
+\begin{frame}{Máy tính ``nói chuyện'' với Blue Pill bằng gì?}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{center}
+      \begin{tikzpicture}
+        \node[boxwide, minimum height=2.3cm, text width=2.15cm, fill=MLIOTlight, font=\tiny] (stlink) {\textbf{ST-Link/V2}\\(mạch nạp)\\[4pt]
+          SWDIO\\SWCLK\\GND\\3.3V};
+        \node[boxwide, right=0.5cm of stlink, minimum height=2.3cm, text width=2.15cm, fill=MLIOTbglight, font=\tiny] (bp) {\textbf{Blue Pill}\\STM32F103C8T6\\[4pt]
+          PA13 (SWDIO)\\PA14 (SWCLK)\\GND\\3V3};
+        \draw[arr] (stlink.10) -- (bp.170);
+        \draw[arr] (stlink.-10) -- (bp.190);
+        \draw[MLIOTnavy, thick] (stlink.north) -- ++(0,0.25) -| (bp.north);
+        \draw[MLIOTnavy, thick] (stlink.south) -- ++(0,-0.25) -| (bp.south);
+      \end{tikzpicture}
+      \end{center}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{SWD (Serial Wire Debug)}
+        \footnotesize
+        \begin{itemize}
+          \item Chuẩn ARM dùng \textbf{2 dây tín hiệu} (SWDIO + SWCLK) cho \textbf{cả nạp lẫn debug}.
+          \item Thêm GND chung và nguồn 3.3V $\rightarrow$ tổng 4 dây.
+        \end{itemize}
+      \end{block}
+      \vspace{0.3em}
+      \begin{beamercolorbox}[wd=\textwidth, rounded=true, sep=5pt]{block body alerted}
+        \footnotesize Không có SWD, máy tính không có ``cửa'' nào để chạm vào flash bên trong chip -- không nạp được, cũng không debug được.
+      \end{beamercolorbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+%  5.2 ST-LINK ROLE
+% ------------------------------------------------------------
+\begin{frame}{ST-Link đóng vai trò gì trong chuỗi?}
+  \begin{center}
+  \begin{tikzpicture}[node distance=0.7cm]
+    \node[box, text width=2.3cm] (pc) {PC\\\scriptsize\texttt{STM32\_Programmer\_CLI}};
+    \node[box, right=of pc, text width=2.3cm, fill=MLIOTlight] (st) {ST-Link/V2\\\scriptsize cầu USB $\leftrightarrow$ SWD};
+    \node[boxhi, right=of st, text width=2.3cm] (mcu) {Blue Pill\\\scriptsize flash MCU};
+    \draw[arr] (pc) -- node[lbl, above]{USB} (st);
+    \draw[arr] (st) -- node[lbl, above]{SWD} (mcu);
+  \end{tikzpicture}
+  \end{center}
+  \vspace{0.5em}
+  \begin{itemize}
+    \footnotesize
+    \item PC nói \textbf{USB}; MCU chỉ hiểu \textbf{SWD}. ST-Link là \textbf{bộ chuyển ngữ} giữa hai bên.
+    \item Phần mềm trên PC gửi lệnh ``ghi khối byte này vào địa chỉ kia''; ST-Link thực thi qua SWD.
+    \item Mỗi ST-Link có \textbf{số serial} riêng (\texttt{sn=...}) -- hữu ích khi cắm nhiều board cùng lúc để chọn đúng thiết bị.
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------
+%  5.3 WHAT IS FLASHING
+% ------------------------------------------------------------
+\begin{frame}{``Flash'' nghĩa là gì, chính xác?}
+  \begin{center}
+  \begin{tikzpicture}
+    \node[box, text width=2.6cm] (bin) {\texttt{project.bin}\\\scriptsize byte nhị phân};
+    \node[boxwide, right=1cm of bin, text width=3cm] (tool) {\texttt{STM32\_Programmer\_CLI}\\\scriptsize qua ST-Link/SWD};
+    \node[boxhi, right=1cm of tool, text width=3.2cm] (mcu) {Flash MCU\\\texttt{0x08000000}\\\scriptsize ghi từng byte};
+    \draw[arr] (bin) -- (tool);
+    \draw[arr] (tool) -- (mcu);
+  \end{tikzpicture}
+  \end{center}
+  \vspace{0.4em}
+  \begin{itemize}
+    \footnotesize
+    \item ``Flash'' = \textbf{ghi dữ liệu nhị phân} của \texttt{.bin} vào đúng địa chỉ gốc của bộ nhớ Flash vật lý.
+    \item Với STM32, địa chỉ gốc luôn là \textbf{\texttt{0x08000000}} -- do kiến trúc chip quy định, khớp với \texttt{ORIGIN(FLASH)} trong linker script.
+    \item Sau khi ghi xong và \textbf{reset}, CPU đọc 4 byte đầu tại \texttt{0x08000000} làm stack pointer, rồi nhảy tới \texttt{Reset\_Handler} -- vòng đời khép lại với Phần 2.
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------
+%  5.4 CLI PARAMS
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Thực hành: \texttt{STM32\_Programmer\_CLI}}
+  \footnotesize
+  \begin{lstlisting}
+STM32_Programmer_CLI -c port=SWD -w build/project.bin 0x08000000 -v -rst
+  \end{lstlisting}
+  \begin{center}
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    \textbf{\footnotesize Tham số} & \textbf{\footnotesize Ý nghĩa} \\
+    \midrule
+    \footnotesize \texttt{-c port=SWD} & \footnotesize kết nối qua ST-Link, giao thức SWD \\
+    \footnotesize \texttt{-w <file> 0x08000000} & \footnotesize \textit{write} -- ghi file vào địa chỉ Flash gốc \\
+    \footnotesize \texttt{-v} & \footnotesize \textit{verify} -- đọc lại, so khớp dữ liệu vừa ghi \\
+    \footnotesize \texttt{-rst} & \footnotesize \textit{reset} -- khởi động lại MCU, chạy chương trình mới \\
+    \footnotesize \texttt{sn=...} & \footnotesize (tùy chọn) chọn đúng ST-Link theo số serial \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \vspace{0.3em}
+  {\scriptsize Vì nạp file \texttt{.bin} (không mang địa chỉ), \textbf{bắt buộc} phải chỉ rõ \texttt{0x08000000} -- sai địa chỉ này, chip sẽ không khởi động đúng.}
+\end{frame}
+
+% ------------------------------------------------------------
+%  5.5 FULL INTEGRATION
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Tích hợp: Build $\rightarrow$ Flash $\rightarrow$ Reset trong một lệnh}
+  \footnotesize
+  \begin{lstlisting}
+REM ... clean, cmake -B build -G Ninja, cmake --build build (nhu Phan 4) ...
+
+REM [4] Nap firmware xuong board va reset
+STM32_Programmer_CLI -c port=SWD ^
+    -w build/project.bin 0x08000000 -v -rst
+  \end{lstlisting}
+  \begin{center}
+  \begin{tikzpicture}
+    \node[box, text width=2.0cm] (b1) {Dọn dẹp};
+    \node[box, right=0.25cm of b1, text width=2.0cm] (b2) {Cấu hình\\CMake};
+    \node[box, right=0.25cm of b2, text width=2.0cm] (b3) {Build\\Ninja};
+    \node[boxhi, right=0.25cm of b3, text width=2.3cm] (b4) {Flash +\\Reset};
+    \draw[arr] (b1) -- (b2); \draw[arr] (b2) -- (b3); \draw[arr] (b3) -- (b4);
+  \end{tikzpicture}
+  \end{center}
+  \begin{beamercolorbox}[wd=\textwidth, rounded=true, sep=6pt]{block body alerted}
+    \footnotesize Một file \texttt{.bat}/\texttt{.sh} = \textbf{một lệnh} từ sửa code đến board chạy chương trình mới -- viên gạch đầu tiên của pipeline CI/CD trong phát triển nhúng.
+  \end{beamercolorbox}
+\end{frame}
+
+% ------------------------------------------------------------
+%  5.6 CLI vs GUI
+% ------------------------------------------------------------
+\begin{frame}{Vì sao dùng CLI thay vì GUI?}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{GUI (STM32CubeProgrammer)}
+        \footnotesize
+        \begin{itemize}
+          \item Trực quan, tốt để khám phá lần đầu.
+          \item Nhưng cần \textbf{người bấm chuột} -- không tự động được.
+          \item Không chạy trên máy chủ không màn hình.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{\textcolor{MLIOTwhite}{CLI (\texttt{...\_Programmer\_CLI})}}
+        \footnotesize
+        \begin{itemize}
+          \item Gọi được từ script, từ CI/CD, từ dây chuyền kiểm thử.
+          \item Lặp lại \textbf{chính xác} như nhau mỗi lần.
+          \item Ghi log, kiểm được mã trả về.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{0.5em}
+  \begin{center}
+    \begin{beamercolorbox}[wd=0.92\textwidth, rounded=true, sep=6pt, center]{block body alerted}
+      \footnotesize GUI dạy bạn \textit{hiểu}; CLI để bạn \textit{tự động hóa}. Một kỹ sư nhúng chuyên nghiệp dùng cả hai đúng lúc.
+    \end{beamercolorbox}
+  \end{center}
+\end{frame}
+
+% ------------------------------------------------------------
+%  SUMMARY PIPELINE
+% ------------------------------------------------------------
+\begin{frame}{Tổng kết: toàn bộ pipeline trong một hình}
+  \begin{center}
+  \scalebox{0.8}{%
+  \begin{tikzpicture}[node distance=0.25cm]
+    \node[box, text width=1.6cm] (a) {\texttt{.c} / \texttt{.h}};
+    \node[box, right=of a, text width=1.5cm] (b) {arm-gcc};
+    \node[box, right=of b, text width=1.3cm] (c) {\texttt{.o}};
+    \node[box, right=of c, text width=1.5cm] (d) {linker\,+\,\texttt{.ld}};
+    \node[box, right=of d, text width=1.8cm] (e) {\texttt{.elf}/\texttt{.bin}};
+    \node[boxhi, right=of e, text width=2.0cm] (f) {Blue Pill\\chạy code mới};
+    \draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d); \draw[arr] (d)--(e); \draw[arr] (e)--(f);
+    \node[lbl, below=0.2cm of b] {CMake + Ninja};
+    \node[lbl, below=0.2cm of e] {STM32\_Programmer\_CLI};
+    \node[MLIOTcoral, font=\scriptsize\bfseries, above=0.15cm of a] {một script gói trọn cả chuỗi};
+    \draw[MLIOTcoral, dashed, thick] ([yshift=0.5cm]a.north west) rectangle ([yshift=-0.9cm]f.south east);
+  \end{tikzpicture}}
+  \end{center}
+  \vspace{0.5em}
+  \begin{beamercolorbox}[wd=\textwidth, rounded=true, sep=6pt]{block body alerted}
+    \footnotesize \textbf{Nhìn xa hơn:} thay ``chạy script trên máy mình'' bằng ``máy chủ tự chạy script mỗi khi có code mới đẩy lên'' -- đó chính là \textbf{CI/CD} cho firmware. Đó là chủ đề của buổi tiếp theo.
+  \end{beamercolorbox}
+\end{frame}
+
+% ------------------------------------------------------------
+%  WRAP UP
+% ------------------------------------------------------------
+\begin{frame}{Tổng kết buổi học}
+  \footnotesize
+  \begin{itemize}
+    \setlength{\itemsep}{0.45em}
+    \item \textbf{Luồng biên dịch:} preprocess $\rightarrow$ compile $\rightarrow$ assemble $\rightarrow$ link, và ý nghĩa của \texttt{.elf/.bin/.hex}.
+    \item \textbf{Bộ nhớ \& linker script:} FLASH/RAM, các section, LMA vs VMA, và trình tự startup sau reset.
+    \item \textbf{CMake:} mô tả dự án một lần, độc lập IDE; toolchain file cô lập ``build cho chip nào''.
+    \item \textbf{Ninja \& script:} build song song, tăng dần; đóng gói chuỗi lệnh thành một lệnh, kiểm mã trả về.
+    \item \textbf{SWD + STM32\_Programmer\_CLI:} nạp \texttt{.bin} vào \texttt{0x08000000} rồi reset -- toàn bộ bằng dòng lệnh.
+  \end{itemize}
+  \vspace{0.4em}
+  \begin{block}{\textcolor{MLIOTwhite}{Bài tập về nhà}}
+    \footnotesize Tự viết \texttt{build\_and\_flash.bat}/\texttt{.sh} hoàn chỉnh cho \texttt{i2c\_demo\_baremetal} trên board của mình, đủ bốn bước: dọn dẹp -- cấu hình -- build -- flash + reset, có kiểm tra mã lỗi ở mỗi bước.
+  \end{block}
+\end{frame}
+
+% ------------------------------------------------------------
+%  COMMON ERRORS / Q&A
+% ------------------------------------------------------------
+\begin{frame}{Bảng tra lỗi thường gặp}
+  \footnotesize
+  \begin{center}
+  \begin{tabular}{@{}p{5.2cm}p{7.5cm}@{}}
+    \toprule
+    \textbf{\footnotesize Thông báo / triệu chứng} & \textbf{\footnotesize Tầng \& hướng xử lý} \\
+    \midrule
+    \texttt{command not found} & môi trường: công cụ chưa trong \texttt{PATH} \\
+    \texttt{expected `;' before...} & compile: lỗi cú pháp C, sửa tại dòng báo \\
+    \texttt{undefined reference to ...} & link: thiếu file nguồn trong \texttt{target\_sources} \\
+    \texttt{region FLASH overflowed} & link: firmware > 64\,KB, bật \texttt{-Os}/\texttt{--gc-sections} \\
+    \texttt{Error: No STLINK detected} & phần cứng: kiểm cáp USB / driver ST-Link \\
+    Nạp xong nhưng board không chạy & sai địa chỉ \texttt{-w ... 0x08000000} hoặc quên \texttt{-rst} \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \vspace{0.4em}
+  {\scriptsize Quy tắc chung: đọc \textbf{dòng lỗi đầu tiên}, xác định \textbf{tầng} (môi trường / compile / link / nạp), rồi mới sửa.}
+\end{frame}
+
+% ------------------------------------------------------------
+%  THANK YOU
+% ------------------------------------------------------------
+\thankyouslide{%
+  \textit{Cảm ơn các bạn đã tham gia buổi học. Hẹn gặp lại ở buổi tiếp theo: Tự động hóa build \& flash với CI/CD.}%
+}
+
+% ============================================================
+\end{document}
+% ============================================================
