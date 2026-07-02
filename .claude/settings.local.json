@@ -118,7 +118,29 @@
       "Bash(chmod +x build.sh install_toolchain.sh)",
       "Bash(bash -n build.sh)",
       "Bash(bash -n install_toolchain.sh)",
-      "Bash(./build.sh)"
+      "Bash(./build.sh)",
+      "Read(//usr/bin/**)",
+      "Bash(dpkg -l)",
+      "Bash(command -v JLinkExe)",
+      "Bash(JLinkExe --version)",
+      "Bash(command -v JLinkGDBServer)",
+      "Bash(command -v jlink)",
+      "Bash(find / -iname \"JLinkExe\" -not -path \"/proc/*\")",
+      "Bash(find / -iname \"*JLink*\" -maxdepth 6 -not -path \"/proc/*\")",
+      "Bash(command -v JLinkGDBServerCLExe)",
+      "Bash(find / -iname \"*SEGGER*\" -maxdepth 5 -not -path \"/proc/*\")",
+      "Bash(find /home/nguyenhoangtrieu/Downloads -iname *jlink* -o -iname *JLink* -o -iname *segger*)",
+      "Bash(export ARM_TOOLCHAIN_PATH=/usr/bin)",
+      "Bash(bash build_and_flash.sh Debug flash)",
+      "Bash(grep -i \"\\\\.h$\")",
+      "Bash(arm-none-eabi-gcc -mcpu=cortex-m55 -mfpu=fpv5-d16 -mfloat-abi=hard -mcmse -x c -c /dev/null -o /dev/null)",
+      "Bash(cmake --build --preset DK-Release)",
+      "Bash(chmod +x \"/home/nguyenhoangtrieu/embedded/Edge AI/STM32N6-GettingStarted-FaceDetection-main/STM32N6-GettingStarted-FaceDetection-main/build_and_flash.sh\")",
+      "Bash(JLinkExe -?)",
+      "Bash(./build_and_flash.sh Debug flash)",
+      "Bash(echo \"exit code: $?\")",
+      "Bash(./build_and_flash.sh flash *)",
+      "Bash(./build_and_flash.sh)"
     ]
   }
 }
