@@ -114,7 +114,11 @@
       "Bash(python3 -c ' *)",
       "Bash(pdftoppm -png -f 5 -l 5 -r 200 main.pdf __TRACKED_VAR__/zoom_win_title)",
       "Bash(pdftoppm -png -f 6 -l 6 -r 200 main.pdf __TRACKED_VAR__/zoom_linux_title2)",
-      "Bash(pdftoppm -png -f 6 -l 6 -r 100 main.pdf __TRACKED_VAR__/final_linux)"
+      "Bash(pdftoppm -png -f 6 -l 6 -r 100 main.pdf __TRACKED_VAR__/final_linux)",
+      "Bash(chmod +x build.sh install_toolchain.sh)",
+      "Bash(bash -n build.sh)",
+      "Bash(bash -n install_toolchain.sh)",
+      "Bash(./build.sh)"
     ]
   }
 }
