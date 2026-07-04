@@ -1,9 +1,9 @@
 # Script thuyết trình — Buổi 03: Build & Flash Firmware qua CLI
 
 Board: **STM32 Blue Pill (STM32F103C8T6)** | Dự án thực hành: **i2c_demo_baremetal**
-Slide đi kèm: `main.pdf` (53 trang, biên dịch từ `main.tex`)
+Slide đi kèm: `main.pdf` (51 trang, biên dịch từ `main.tex`)
 
-Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo thứ tự xuất hiện trong `main.pdf`. Phần lớn nội dung kỹ thuật đã nằm trên slide — lời thoại dưới đây là phần **giải thích, dẫn dắt và đặt câu hỏi** để lớp bám theo, không phải đọc lại chữ trên slide.
+Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo thứ tự xuất hiện trong `main.pdf` (51 trang). Phần lớn nội dung kỹ thuật đã nằm trên slide — lời thoại dưới đây là phần **giải thích, dẫn dắt và đặt câu hỏi** để lớp bám theo, không phải đọc lại chữ trên slide. Riêng 2 mục ngay trước SLIDE 5 (kiểm tra môi trường, check-in build) **không có slide riêng** trong `main.pdf` — phần cài đặt chi tiết bị loại khỏi bản deck dạy trực tiếp (`\iffalse...\fi` trong `main.tex`, vì sinh viên tự cài ở nhà); giảng viên nói bằng lời trước khi chuyển sang Phần 1.
 
 **Bố cục buổi học:** 5 phần chính + 2 lần giải lao ngắn.
 1. Định hướng & kiểm tra môi trường
@@ -53,7 +53,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 5 — Kiểm tra môi trường: bốn công cụ, bốn vai trò
+## (Không có slide riêng — GV nói bằng lời trước khi qua Phần 1) — Kiểm tra môi trường: bốn công cụ, bốn vai trò
 
 > Trước buổi học, các bạn đã được yêu cầu cài sẵn bốn công cụ. Mình dành ít phút để **xác nhận mọi người cài đúng**, vì nếu phần này hỏng thì các phần thực hành sau không làm được.
 >
@@ -65,7 +65,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 6 — Check-in: build thử dự án mẫu
+## (Không có slide riêng — GV nói bằng lời trước khi qua Phần 1) — Check-in: build thử dự án mẫu
 
 > Bây giờ mọi người mở dự án `i2c_demo_baremetal` và chạy hai lệnh trên slide: `cmake -B build -G Ninja` để cấu hình, rồi `cmake --build build` để biên dịch. Đây chính là hai lệnh mình sẽ mổ xẻ kỹ ở Phần 4 — bây giờ cứ chạy trước, hiểu sau.
 >
@@ -75,13 +75,13 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 7 — Divider "PHẦN 1: Luồng biên dịch"
+## SLIDE 5 — Divider "PHẦN 1: Luồng biên dịch"
 
 > Sang Phần 1. Mình trả lời câu hỏi: khi bấm build, máy tính thực sự làm những bước nào để biến file `.c` thành file `.bin`?
 
 ---
 
-## SLIDE 8 — Bốn giai đoạn ẩn sau một lệnh gcc
+## SLIDE 6 — Bốn giai đoạn ẩn sau một lệnh gcc
 
 > Một lệnh `gcc` trông như một bước, nhưng thực ra ẩn bên trong là **bốn giai đoạn** nối tiếp nhau, như sơ đồ.
 >
@@ -94,7 +94,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 9 — Giai đoạn 1: Bộ tiền xử lý (Preprocessor)
+## SLIDE 7 — Giai đoạn 1: Bộ tiền xử lý (Preprocessor)
 
 > Giai đoạn đầu tiên. Nhìn đoạn code thật từ `main.c`: hằng số `AHT20_ADDRESS` được khai báo bằng `#define` là `0x38`. Preprocessor sẽ thay **mọi** chỗ viết `AHT20_ADDRESS` bằng đúng giá trị `0x38` **trước khi** compiler nhìn thấy code.
 >
@@ -104,7 +104,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 10 — Giai đoạn 2: Compile — nơi cảnh báo xuất hiện
+## SLIDE 8 — Giai đoạn 2: Compile — nơi cảnh báo xuất hiện
 
 > Giai đoạn compile là nơi compiler kiểm tra code và sinh cảnh báo. Dự án của chúng ta bật cảnh báo khá nghiêm ngặt: `-Wall -Wextra -Wpedantic` — gần như mọi cảnh báo hữu ích đều được bật.
 >
@@ -114,7 +114,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 11 — Giai đoạn 3: Object file `.o` chứa gì bên trong?
+## SLIDE 9 — Giai đoạn 3: Object file `.o` chứa gì bên trong?
 
 > Sau khi compile và assemble, mỗi file `.c` cho ra một object file `.o`. Bên trong nó chia thành nhiều **section**, như sơ đồ: `.text` là mã lệnh; `.rodata` là hằng số và chuỗi; `.data` là biến toàn cục có giá trị đầu; `.bss` là biến toàn cục bằng 0; và cuối cùng là bảng **symbol** kèm thông tin **relocation**.
 >
@@ -124,7 +124,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 12 — Giai đoạn 4: Linker — ghép mảnh & gán địa chỉ
+## SLIDE 10 — Giai đoạn 4: Linker — ghép mảnh & gán địa chỉ
 
 > Giai đoạn cuối và quan trọng nhất về mặt khái niệm: linker. Nó nhận tất cả các file `.o` — `main.o`, `i2c_handler.o`, `uart_handler.o` — cộng với linker script, và làm ba việc.
 >
@@ -134,7 +134,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 13 — Lỗi linker kinh điển: undefined reference
+## SLIDE 11 — Lỗi linker kinh điển: undefined reference
 
 > Đây là lỗi các bạn chắc chắn sẽ gặp, nên mình dừng lại. Giả sử ta quên khai báo `uart_handler.c` trong `CMakeLists.txt`, linker sẽ báo: `undefined reference to 'uart_log'`.
 >
@@ -146,7 +146,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 14 — Ba đầu ra: `.elf` — `.hex` — `.bin`
+## SLIDE 12 — Ba đầu ra: `.elf` — `.hex` — `.bin`
 
 > Ở bước link ta có `.elf`, rồi từ đó sinh ra `.hex` và `.bin`. Ba định dạng, ba vai trò, như bảng.
 >
@@ -158,7 +158,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 15 — `.hex`/`.bin` sinh ra từ đâu? — objcopy
+## SLIDE 13 — `.hex`/`.bin` sinh ra từ đâu? — objcopy
 
 > Vậy ai tạo ra `.hex` và `.bin`? Chính là công cụ `objcopy`. Trong `CMakeLists.txt`, sau khi có `.elf`, hai lệnh `objcopy` tự chạy: một lệnh trích ra Intel HEX, một lệnh trích ra binary thuần. Kèm theo là `arm-none-eabi-size` in ra kích thước.
 >
@@ -166,7 +166,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 16 — Hoạt động: soi kích thước firmware thật
+## SLIDE 14 — Hoạt động: soi kích thước firmware thật
 
 > Bây giờ thực hành quan sát. Mọi người mở thư mục `build/` và chạy `arm-none-eabi-size` lên file `.elf`. Lệnh này in ba cột: `text` là mã lệnh cộng hằng số nằm trong FLASH; `data` là biến đã khởi tạo; `bss` là biến bằng 0 nằm trong RAM.
 >
@@ -180,19 +180,19 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 17 — Giải lao
+## SLIDE 15 — Giải lao
 
 > Mọi người nghỉ ngắn, quay lại đúng giờ để mình bắt đầu phần bộ nhớ và linker script.
 
 ---
 
-## SLIDE 18 — Divider "PHẦN 2: Bộ nhớ MCU & Linker script"
+## SLIDE 16 — Divider "PHẦN 2: Bộ nhớ MCU & Linker script"
 
 > Phần 2 trả lời câu hỏi vật lý: cái firmware ta vừa build nằm ở đâu trên con chip, và ai quyết định điều đó?
 
 ---
 
-## SLIDE 19 — Bản đồ bộ nhớ STM32F103C8T6
+## SLIDE 17 — Bản đồ bộ nhớ STM32F103C8T6
 
 > Chip trên Blue Pill có hai vùng nhớ chính, như sơ đồ. **FLASH**: 64KB, bắt đầu từ `0x08000000`, quyền đọc và thực thi — giữ chương trình ngay cả khi mất điện, nên đây là nơi firmware "định cư". **RAM**: 20KB, bắt đầu từ `0x20000000`, đọc-ghi được nhưng mất khi tắt nguồn — nơi biến làm việc và ngăn xếp sống lúc chạy.
 >
@@ -200,7 +200,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 20 — Linker script (1): khối MEMORY
+## SLIDE 18 — Linker script (1): khối MEMORY
 
 > Đây là đoạn trích nguyên văn từ `STM32F103XX_FLASH.ld`. Khối `MEMORY` khai báo cho linker biết **có những vùng nhớ nào**: mỗi vùng có tên, địa chỉ bắt đầu `ORIGIN`, độ dài `LENGTH`, và quyền truy cập — `r` đọc, `w` ghi, `x` thực thi.
 >
@@ -210,7 +210,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 21 — Linker script (2): sắp xếp section vào FLASH
+## SLIDE 19 — Linker script (2): sắp xếp section vào FLASH
 
 > Sau khối `MEMORY` là khối `SECTIONS` — nó quyết định **section nào đặt vào vùng nào**. Chú ý toán tử `>FLASH` ở cuối mỗi dòng: nó bảo linker "đặt section này vào vùng FLASH".
 >
@@ -220,7 +220,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 22 — Linker script (3): `.data` — nghịch lý "ở hai nơi"
+## SLIDE 20 — Linker script (3): `.data` — nghịch lý "ở hai nơi"
 
 > Đây là phần tinh tế nhất, các bạn nghe kỹ. Xét một biến toàn cục có giá trị đầu, ví dụ `int x = 5;`. Nó gặp một mâu thuẫn: giá trị `5` phải được **lưu bền** để không mất khi tắt nguồn, tức phải nằm trong **FLASH**; nhưng biến lại phải **ghi được** lúc chạy, tức phải sống trong **RAM**.
 >
@@ -230,7 +230,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 23 — Linker script (4): `.bss`, heap & stack
+## SLIDE 21 — Linker script (4): `.bss`, heap & stack
 
 > Tiếp theo là `.bss` — chứa biến toàn cục **không** khởi tạo, ví dụ `static int c;`. Điểm hay: biến loại này **không tốn một byte FLASH nào** — linker chỉ cần biết "cần bao nhiêu RAM", còn giá trị 0 thì startup sẽ dùng lệnh kiểu `memset` đặt về 0 lúc khởi động.
 >
@@ -240,7 +240,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 24 — Khi bấm reset, chuyện gì xảy ra?
+## SLIDE 22 — Khi bấm reset, chuyện gì xảy ra?
 
 > Bây giờ ghép mọi thứ lại thành một trình tự. Khi bấm reset, năm bước xảy ra, như sơ đồ.
 >
@@ -254,7 +254,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 25 — Vì sao lập trình viên nhúng phải hiểu linker script?
+## SLIDE 23 — Vì sao lập trình viên nhúng phải hiểu linker script?
 
 > Chốt lại Phần 2 bằng câu hỏi thực dụng: hiểu linker script để làm gì?
 >
@@ -266,13 +266,13 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 26 — Divider "PHẦN 3: CMake"
+## SLIDE 24 — Divider "PHẦN 3: CMake"
 
 > Sang Phần 3. Từ đây chuyển từ "hiểu chuyện gì xảy ra" sang "dùng công cụ để quản lý cả một dự án nhiều file". Bắt đầu với CMake.
 
 ---
 
-## SLIDE 27 — CMake là gì — và không là gì?
+## SLIDE 25 — CMake là gì — và không là gì?
 
 > Lưu ý quan trọng nhất về CMake: nó **không phải** trình biên dịch, và cũng **không** trực tiếp build. CMake là **bộ sinh cấu hình**: đọc file mô tả `CMakeLists.txt`, rồi tạo ra file cho công cụ build thật sự — ở đây là Ninja. Nhìn cột bên phải: `CMakeLists.txt` mô tả *cái gì* cần build, `cmake` sinh ra *cách* build là `build.ninja`, rồi `ninja` mới thật sự tạo ra `.elf`.
 >
@@ -280,7 +280,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 28 — Đọc CMakeLists.txt (1): sản phẩm & nguồn
+## SLIDE 26 — Đọc CMakeLists.txt (1): sản phẩm & nguồn
 
 > Đây là đoạn trích thật từ `CMakeLists.txt` của dự án — chính file các bạn vừa chạy lúc check-in. Ba việc cốt lõi:
 >
@@ -292,7 +292,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 29 — Đọc CMakeLists.txt (2): macro & include path
+## SLIDE 27 — Đọc CMakeLists.txt (2): macro & include path
 
 > Slide này về hai lệnh nữa. `target_compile_definitions` tương đương cờ `-D` trên dòng lệnh gcc: ở đây định nghĩa `STM32F103xB` để chọn đúng nhánh header cho chip, `HSI_VALUE` khai báo tần số dao động nội, và `USE_FULL_ASSERT`.
 >
@@ -302,7 +302,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 30 — Đọc CMakeLists.txt (3): việc sau khi build
+## SLIDE 28 — Đọc CMakeLists.txt (3): việc sau khi build
 
 > Slide này giải thích ba file `.hex/.bin` xuất hiện từ đâu. Khối `add_custom_command(... POST_BUILD ...)` gắn thêm việc chạy **sau khi** `.elf` được tạo: hai lệnh `objcopy` sinh `.hex` và `.bin`, và lệnh `size` in kích thước.
 >
@@ -310,7 +310,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 31 — Toolchain file (1): cách CMake biết "build cho ARM"
+## SLIDE 29 — Toolchain file (1): cách CMake biết "build cho ARM"
 
 > Bây giờ mở file toolchain `cmake/gcc-arm-none-eabi.cmake`. Nó trả lời câu hỏi: làm sao CMake biết mình build cho ARM chứ không phải cho Windows?
 >
@@ -320,7 +320,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 32 — Toolchain file (2): các cờ quyết định firmware
+## SLIDE 30 — Toolchain file (2): các cờ quyết định firmware
 
 > Vẫn file toolchain, nhưng đây là các cờ thật sự định hình firmware. Mình chia hai nhóm.
 >
@@ -332,7 +332,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 33 — Out-of-source build: vì sao mọi thứ nằm trong `build/`
+## SLIDE 31 — Out-of-source build: vì sao mọi thứ nằm trong `build/`
 
 > Một khái niệm nhỏ nhưng quan trọng: cờ `-B build` bảo CMake đặt **mọi file sinh ra** vào thư mục `build/`, tách khỏi mã nguồn.
 >
@@ -342,13 +342,13 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 34 — Divider "PHẦN 4: Ninja & tự động hóa bằng script"
+## SLIDE 32 — Divider "PHẦN 4: Ninja & tự động hóa bằng script"
 
 > Phần 4 gồm hai nửa: hiểu vì sao Ninja build nhanh, rồi gói toàn bộ chuỗi lệnh thành một script gọi một lần.
 
 ---
 
-## SLIDE 35 — Ninja so với Make: nhanh hơn ở đâu?
+## SLIDE 33 — Ninja so với Make: nhanh hơn ở đâu?
 
 > Ninja là công cụ build thật sự chạy compiler, thay cho Make truyền thống mà nhiều bạn đã nghe. So sánh: Make đọc `Makefile` viết tay và tự dò cây phụ thuộc mỗi lần chạy — chậm khi dự án lớn. Ninja thì đọc file `build.ninja` do CMake **sinh sẵn**, đã liệt kê rõ phụ thuộc, nên chỉ việc đọc và chạy.
 >
@@ -356,7 +356,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 36 — Đồ thị phụ thuộc: cốt lõi của build tăng dần
+## SLIDE 34 — Đồ thị phụ thuộc: cốt lõi của build tăng dần
 
 > Slide này giải thích vì sao build lần hai luôn nhanh hơn lần đầu. Ninja lưu một **đồ thị phụ thuộc** và **dấu thời gian** của từng file, như sơ đồ: `i2c_handler.c` và `i2c_handler.h` cùng sinh ra `i2c_handler.o`, rồi mới tới `.elf`.
 >
@@ -364,7 +364,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 37 — Thực hành CLI: hai bước, hai vai trò
+## SLIDE 35 — Thực hành CLI: hai bước, hai vai trò
 
 > Đến phần các bạn tự làm. Chỉ hai lệnh cần nhớ. `cmake -B build -G Ninja` là bước **cấu hình**, sinh ra `build.ninja`; cờ `-G Ninja` chọn Ninja làm generator. `ninja -C build` là bước **biên dịch** — tương đương `cmake --build build`.
 >
@@ -374,7 +374,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 38 — Cảm nhận build tăng dần
+## SLIDE 36 — Cảm nhận build tăng dần
 
 > Thử ngay tại lớp cho thấm. Sau khi đã build một lần, chạy lại `ninja -C build` mà không sửa gì: Ninja in `no work to do` — không dịch lại gì cả. Rồi sửa một dòng trong `main.c`, chạy lại: Ninja chỉ dịch lại `main.o` rồi link, không đụng các file khác.
 >
@@ -382,7 +382,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 39 — Vì sao gói mọi thứ vào một script?
+## SLIDE 37 — Vì sao gói mọi thứ vào một script?
 
 > Chuyển sang nửa sau của Phần 4. Nhìn cột bên trái: nếu gõ tay, mỗi lần sửa code bạn phải chạy bốn lệnh — xóa build cũ, cấu hình, build, rồi nạp. Làm vài lần thì không sao, nhưng một buổi debug có thể lặp mấy chục lần, rất dễ **quên bước hoặc sai thứ tự** — ví dụ quên xóa build cũ, dẫn tới nạp nhầm firmware cũ mà tưởng mới.
 >
@@ -392,7 +392,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 40 — Đọc build_and_flash.bat thật — phần build
+## SLIDE 38 — Đọc build_and_flash.bat thật — phần build
 
 > Đây là đoạn thật từ `build_and_flash.bat` đi kèm dự án — phần build. Ba bước rõ ràng: bước một kiểm tra nếu thư mục `build` đã tồn tại thì xóa, đảm bảo build sạch; bước hai chạy `cmake -B build -G Ninja` để cấu hình; bước ba chạy `cmake --build build` để biên dịch.
 >
@@ -400,7 +400,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 41 — Chi tiết quan trọng: kiểm tra %ERRORLEVEL%
+## SLIDE 39 — Chi tiết quan trọng: kiểm tra %ERRORLEVEL%
 
 > Chi tiết đó là dòng `if %ERRORLEVEL% neq 0`. Sau mỗi bước, script kiểm tra biến `%ERRORLEVEL%` — bằng 0 nếu lệnh trước thành công. Nếu khác 0, script **dừng ngay** bằng `exit /b 1`.
 >
@@ -410,19 +410,19 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 42 — Giải lao
+## SLIDE 40 — Giải lao
 
 > Nghỉ ngắn. Sau giải lao là phần cuối và cũng là phần "sờ được": đưa firmware xuống board thật.
 
 ---
 
-## SLIDE 43 — Divider "PHẦN 5: Nạp firmware qua SWD & CLI"
+## SLIDE 41 — Divider "PHẦN 5: Nạp firmware qua SWD & CLI"
 
 > Phần 5: làm sao file `.bin` nằm trên máy tính lại chạy được trên con chip STM32 gắn trên board.
 
 ---
 
-## SLIDE 44 — Máy tính "nói chuyện" với Blue Pill bằng gì?
+## SLIDE 42 — Máy tính "nói chuyện" với Blue Pill bằng gì?
 
 > Máy tính không nối trực tiếp được với chip — cần một mạch trung gian là **ST-Link**. Giao thức giữa ST-Link và chip tên là **SWD — Serial Wire Debug**, một chuẩn của ARM.
 >
@@ -434,7 +434,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 45 — ST-Link đóng vai trò gì trong chuỗi?
+## SLIDE 43 — ST-Link đóng vai trò gì trong chuỗi?
 
 > Slide này làm rõ vai trò ST-Link bằng sơ đồ. PC nói ngôn ngữ **USB**; MCU chỉ hiểu **SWD**. ST-Link đứng giữa, làm **bộ chuyển ngữ** giữa hai bên: nhận lệnh USB từ phần mềm trên PC, rồi thực thi qua SWD xuống chip.
 >
@@ -442,7 +442,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 46 — "Flash" nghĩa là gì, chính xác?
+## SLIDE 44 — "Flash" nghĩa là gì, chính xác?
 
 > Bây giờ định nghĩa chính xác động từ "flash". **Flash là ghi dữ liệu nhị phân của file `.bin` vào đúng địa chỉ gốc của bộ nhớ Flash vật lý.** Với STM32, địa chỉ gốc đó luôn là `0x08000000` — do kiến trúc chip quy định, và khớp đúng với `ORIGIN(FLASH)` trong linker script ta đã đọc ở Phần 2.
 >
@@ -450,7 +450,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 47 — Thực hành: STM32_Programmer_CLI
+## SLIDE 45 — Thực hành: STM32_Programmer_CLI
 
 > Đây là lệnh nạp thật, lấy từ `build_and_flash.bat`. Đi qua từng tham số trên bảng:
 >
@@ -466,7 +466,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 48 — Tích hợp: Build → Flash → Reset trong một lệnh
+## SLIDE 46 — Tích hợp: Build → Flash → Reset trong một lệnh
 
 > Bây giờ ghép mọi thứ. Ta thêm đúng dòng `STM32_Programmer_CLI` vừa học vào **cuối** file `build_and_flash.bat` đã có ba bước dọn dẹp – cấu hình – build từ Phần 4.
 >
@@ -476,7 +476,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 49 — Vì sao dùng CLI thay vì GUI?
+## SLIDE 47 — Vì sao dùng CLI thay vì GUI?
 
 > Một câu hỏi hay gặp: sao không dùng giao diện STM32CubeProgrammer, kéo-thả file bằng chuột cho nhanh?
 >
@@ -486,7 +486,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 50 — Tổng kết: toàn bộ pipeline trong một hình
+## SLIDE 48 — Tổng kết: toàn bộ pipeline trong một hình
 
 > Nhìn lại toàn bộ hành trình trong một sơ đồ: từ `.c`/`.h`, qua `arm-gcc`, ra `.o`, qua linker cùng file `.ld`, ra `.elf`/`.bin`, và cuối cùng board Blue Pill chạy code mới. Phần biên dịch do **CMake và Ninja** lo, phần nạp do **STM32_Programmer_CLI** lo — và cả khung màu cam đứt nét này có thể gói trọn trong **một script**.
 >
@@ -494,7 +494,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 51 — Tổng kết buổi học
+## SLIDE 49 — Tổng kết buổi học
 
 > Điểm lại năm ý chính, đọc theo slide:
 > - Luồng biên dịch: preprocess → compile → assemble → link, và ý nghĩa của `.elf/.bin/.hex`.
@@ -507,7 +507,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 52 — Bảng tra lỗi thường gặp
+## SLIDE 50 — Bảng tra lỗi thường gặp
 
 > Trước khi kết thúc, mình để lại một bảng tra cứu để các bạn dùng khi tự thực hành. Cách đọc bảng theo đúng tinh thần cả buổi: nhìn thông báo, xác định **tầng** — môi trường, compile, link, hay nạp — rồi mới sửa.
 >
@@ -517,7 +517,7 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 
 ---
 
-## SLIDE 53 — Cảm ơn
+## SLIDE 51 — Cảm ơn
 
 > Cảm ơn cả lớp đã theo dõi và thực hành tích cực. Có câu hỏi gì thêm không? ... Hẹn gặp lại ở buổi tiếp theo — chúng ta sẽ biến chính script hôm nay thành một pipeline CI/CD tự động chạy trên máy chủ.
 
@@ -526,6 +526,6 @@ Cách dùng file này: mỗi mục ứng với **đúng một slide**, theo th�
 ## Ghi chú cho giảng viên
 
 - **Chuẩn bị trước giờ dạy:** board Blue Pill + ST-Link đã nạp thử sẵn một lần để chắc chắn phần cứng hoạt động; máy chiếu terminal đủ lớn để lớp đọc được lệnh.
-- **Điểm dễ nghẽn nhất:** Slide 5–6 (kiểm tra môi trường và check-in) — nếu nhiều bạn lỗi PATH, xử lý dứt điểm ở đây, đừng để dồn sang các phần sau. Nếu cần rút gọn, có thể tinh giản phần thảo luận ở Slide 16 (soi kích thước) thay vì cắt Phần 5, vì Phần 5 là trọng tâm thực hành với board thật.
+- **Điểm dễ nghẽn nhất:** Phần kiểm tra môi trường và check-in đầu giờ (không có slide riêng, ngay trước Slide 5) — nếu nhiều bạn lỗi PATH, xử lý dứt điểm ở đây, đừng để dồn sang các phần sau. Nếu cần rút gọn, có thể tinh giản phần thảo luận ở Slide 14 (soi kích thước) thay vì cắt Phần 5, vì Phần 5 là trọng tâm thực hành với board thật.
 - **Nhịp giảng:** Phần 1 và 2 nặng khái niệm — nên hỏi lại lớp thường xuyên. Phần 3, 4, 5 nặng thực hành — nên để học viên tự gõ lệnh, giảng viên đi hỗ trợ.
 - **Toàn bộ lệnh, tên file và địa chỉ bộ nhớ trong script này đều lấy nguyên văn từ dự án `i2c_demo_baremetal`** (`CMakeLists.txt`, `cmake/gcc-arm-none-eabi.cmake`, `STM32F103XX_FLASH.ld`, `build_and_flash.bat`) — nên khi học viên mở file ra đối chiếu sẽ khớp 100%.
